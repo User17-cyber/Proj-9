@@ -773,9 +773,11 @@ CARS.push(
   'a4-b5':'b5861ddefcb8478b858b3150aa44cd7f','m3-e46':'f1b00ff37d504629b10031da32bc7497',
   quattro:'b9ccdd8ddc154ee99ab153794042fd07','m3-e30':'ac3c7013434e403e8faff87948caf422','amg-gt':'4d9e0a8cf9a844149bf6630da83eb97b',
   p930:'8568d9d14a994b9cae59499f0dbed21e',r8:'e17e438f076f4427a58d93aa779edaed','300sl':'505241c829c540a4921533000736904e'};
-  const GONE=['murcielago','carrera-gt','ford-gt','zonda-cinque','f1-lm'];
+  const GONE=['carrera-gt','ford-gt','zonda-cinque','f1-lm'];
   const FIX={revuelto:SKF('Free Lamborghini Revuelto','ALIEEEN'),testarossa:SKF('Ferrari Testarossa 84 Low Poly','kekis69 (now kekomag)')};
   CARS.forEach(c=>{if(SRC[c.id])c.src=SRC[c.id];if(GONE.includes(c.id))c.gone=true;if(FIX[c.id])c.credit=FIX[c.id];});}
+/* v192: the Murciélago is back, on a model of our own: scripts/murcielago_gen.mjs lofts it from published dimensions and photos. */
+Object.assign(CARS.find(c=>c.id==='murcielago'),{credit:'Model: built for Sant’Agata GP from published dimensions and photos'});
 /* ---- The Aventador SVJ and Ultimae drew on a model taken from a mobile racing game (no credit, no licence). Both now
    use SDC's own SVJ, CC BY 4.0. The Huracán STO and Jesko keep theirs: no clean free alternative exists yet. ---- */
 CARS.forEach(c=>{if(c.id==='ultimae'||c.id==='aventador-svj'){c.model='svj';c.credit=SKF('Lamborghini Aventador SVJ SDC ( FREE )','SDC PERFORMANCE™️');}});
