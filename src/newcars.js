@@ -59,9 +59,9 @@ Object.assign(CARS.find(c=>c.id==='murcielago-sv'),{model:'murcisv',cost:450000,
 /* ---- Jesko Attack and Chiron Super Sport (v170), built from the Jesko and Chiron models with the variant layer
    (variants.js): the Attack's wing and canards on the Jesko body, and the Chiron stretched into the Super Sport's
    longtail with louvred front wings. Credits follow their base models. ---- */
-{const J=CARS.find(c=>c.id==='jesko'),C=CARS.find(c=>c.id==='chiron');
+{const J=CARS.find(c=>c.id==='jesko'),C=CARS.find(c=>c.id==='chiron');J.cost=13000000;
 CARS.push(
- {id:'jesko-attack',model:'jesko',variant:'attack',make:'Koenigsegg',credit:J.credit,eng:'turbo',cla:3.0,dims:[4.61,2.03,1.21,2.70],style:J.style,name:'Jesko Attack',year:2021,ps:1600,kg:1420,zero60:1.6,top:280,gears:9,drive:'RWD',engine:'5.0 twin-turbo V8',cyl:8,type:'hyper',wing:0,paint:0,noAI:true,cost:9000000,grip:1.4,pwr:1.45,muMax:3.4,lock:1.45,nosPower:2.3,nosDrain:.7,nosRefill:1.8,
+ {id:'jesko-attack',model:'jesko',variant:'attack',make:'Koenigsegg',credit:J.credit,eng:'turbo',cla:3.0,dims:[4.61,2.03,1.21,2.70],style:J.style,name:'Jesko Attack',year:2021,ps:1600,kg:1420,zero60:1.6,top:280,gears:9,drive:'RWD',engine:'5.0 twin-turbo V8',cyl:8,type:'hyper',wing:0,paint:0,noAI:true,cost:12000000,grip:1.4,pwr:1.45,muMax:3.4,lock:1.45,nosPower:2.3,nosDrain:.7,nosRefill:1.8,
   blurb:'The track Jesko: a swan-neck wing and front canards pull down over a tonne at speed. It gives up the Absolut\'s top speed for corners nothing else in the garage can follow it through.'},
  {id:'chiron-ss',model:'chiron',variant:'ss',cost:7500000,make:'Bugatti',credit:C.credit,eng:'turbo',cla:.4,dims:[4.784,2.038,1.212,2.711],style:C.style,name:'Chiron Super Sport',year:2021,handling:74,pwr:1.15,ps:1600,kg:1990,zero60:2.1,top:273,gears:7,drive:'AWD',engine:'8.0 quad-turbo W16',cyl:16,type:'hyper',wing:0,paint:6,
   blurb:'Twenty-five centimetres of extra tail to cheat the air, louvres over the front wheels to let it out of the arches, and another 100 PS. The longtail that went past 300 mph.'});}
@@ -104,11 +104,15 @@ CARS.push(
    use SDC's own SVJ, CC BY 4.0. The Huracán STO and Jesko keep theirs: no clean free alternative exists yet. ---- */
 CARS.forEach(c=>{if(c.id==='ultimae'||c.id==='aventador-svj'){c.model='svj';c.credit=SKF('Lamborghini Aventador SVJ SDC ( FREE )','SDC PERFORMANCE™️');}});
 /* The 126p and the 2CV left the garage in v165: anyone who bought one gets back what they paid for it and its parts, once. */
-const GONE_CARS={fiat126:{cost:8000,name:'126p'},citroen2cv:{cost:12000,name:'2CV'},roadster:{cost:10000000,name:'Roadster 2.0'}};
+const GONE_CARS={fiat126:{cost:8000,name:'126p'},citroen2cv:{cost:12000,name:'2CV'},roadster:{cost:10000000,name:'Roadster 2.0'},
+  lada2107:{cost:7000,name:'2107'},'a4-b5':{cost:8000,name:'A4 1.8T'},mx5:{cost:18000,name:'MX-5 Miata'},niva:{cost:10000,name:'Niva 1600'},volvo240:{cost:14000,name:'240 GL'},golfcart:{cost:35000,name:'Fairway Fury'},
+  ae86:{cost:35000,name:'Sprinter Trueno'},defender90:{cost:45000,name:'Defender 90'},defender110:{cost:55000,name:'Defender 110'},gelato:{cost:420000,name:'Gelato Express'}};
+/* v191: the 2107, A4, Miata, Niva, 240 GL, Fairway Fury, Sprinter Trueno, both Defenders and the Gelato Express leave the garage (refunded above). */
+['lada2107','a4-b5','mx5','niva','volvo240','golfcart','ae86','defender90','defender110','gelato'].forEach(id=>{const i=CARS.findIndex(c=>c.id===id);if(i>=0)CARS.splice(i,1);});
 {const mo=migrateOwned;migrateOwned=function(){const r=mo.apply(this,arguments);
   let back=0;const left=[];for(const id in GONE_CARS){const c=GONE_CARS[id],mine=econ.owned[id];
     if(econ.cars[id]||mine)left.push(c.name);if(econ.cars[id]){back+=c.cost;delete econ.cars[id];}
     if(mine){for(const slot in mine)for(const pid in mine[slot]){const o=SHOP[slot]&&SHOP[slot].opts.find(x=>x.id===pid);if(o)back+=partPrice(o,c);}delete econ.owned[id];}
     delete econ.equip[id];}
   if(back){econ.money+=back;saveEcon();setTimeout(()=>{try{toast(`The ${left.join(' and ')} ${left.length>1?'have':'has'} left the garage · ${fmtMoney(back)} refunded`);}catch(e){}},1500);}
-  if(!econ.cars['civic-type-r']){if(store.get('money',null)!==null)econ.cars['huracan-evo']=1;econ.cars['civic-type-r']=1;saveEcon();}return r;};}
+  if(!econ.cars['civic-type-r']){if(store.get('money',null)!==null)econ.cars['huracan-evo']=1;econ.cars['civic-type-r']=1;if(store.get('money',null)===null)econ.cars['m3-e30']=1;saveEcon();}return r;};}

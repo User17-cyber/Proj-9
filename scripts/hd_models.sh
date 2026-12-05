@@ -16,7 +16,8 @@ run a4b5 --in $SRC/a4b5/scene.gltf --scale 0.9 --zstretch 1 --ground --map '^Met
 run m3e46 --in $SRC/m3e46/scene.gltf --scale 0.907 --zstretch 1 --ground --weld 0.001
 run amggt --in $SRC/amggt/scene.gltf --scale 1.406 --zstretch 1 --ground --weld 0.001
 run m3e30 --in $SRC/m3e30/scene.gltf --ground --map 'BMW_E30_M3_LENS$=clearglass'
-run p930 --in $SRC/p930/scene.gltf --scale 0.88 --ground --drop '^(Object_32|Object_76|Object_140|Object_122)$' --map '930_lights_refraction$=clearglass,930_stickers$=badge' --zsplit '930_lights$=light/red'
+# p930: black trim kept whole too (thinned, it crumpled through the paint); headlight texture is the source's, flipped vertically, 1024 px
+KEEP=paint,glass,base,chrome run p930 --tex light=$SRC/p930/lights_flipped.jpg --in $SRC/p930/scene.gltf --scale 0.88 --ground --drop '^(Object_32|Object_76|Object_140|Object_122)$' --map '930_lights_refraction$=clearglass,930_stickers$=badge' --zsplit '930_lights$=light/red'
 run quattro --in $SRC/quattro/scene.gltf --ground --map '^Metal$=paint,^lambert4$=light,^material$=red,^Orange$=lamp,^RedPaint$=grille,^SilverPaint$=grille,^BlackPaint$=grille,^Rubber$=tire'
 run r8 --in $SRC/r8/scene.gltf --scale 0.0725 --zstretch 1 --ground --map 'white_lights$=light,red_lights$=red' --weld 0.001
 run sl300 --in $SRC/sl300/scene.gltf --scale 1.49 --ground --map '^main_color$=paint,^mid-chrome$=rim,^Material\.004$=glass,^Material$=clearglass,^Material\.00[35]$=lamp,^Material\.006$=plate,^Material\.00[12]$=badge,^Material\.007$=engine'

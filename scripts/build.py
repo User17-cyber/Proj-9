@@ -13,7 +13,7 @@ s=s.replace(old,'r.catchUp=(mine-(r.lap*n+r.idx))*track.ds>90;});if(!g.done)g.po
 # the newer cars: their model files, and their entries after the v128 supercars
 old="gemera:'models/gemera.js'};"
 assert s.count(old)==1
-s=s.replace(old,"gemera:'models/gemera.js',\n  "+','.join(f"{k}:'models/{k}.js'" for k in ['f550','testarossa','miura','reventon','veyron','centenario','gt40','nevera','amgone','lada2107','niva','volvo240','mx5','mini68','ae86','svj','civic','defender90','gle63','defender110','murcisv','a4b5','m3e46','quattro','m3e30','amggt','p930','r8','sl300'])+"};")
+s=s.replace(old,"gemera:'models/gemera.js',\n  "+','.join(f"{k}:'models/{k}.js'" for k in ['f550','testarossa','miura','reventon','veyron','centenario','gt40','nevera','amgone','mini68','svj','civic','gle63','murcisv','m3e46','quattro','m3e30','amggt','p930','r8','sl300'])+"};")
 old='const MPH=2.23694, G=9.81'
 assert s.count(old)==1
 s=s.replace(old,(root/'src'/'newcars.js').read_text()+old)
@@ -92,7 +92,7 @@ assert s.count(old)==1
 s=s.replace(old,'if(G1.water-G1.y>.75&&!(G1.road)&&!(v.fly&&v.y>G1.water+.3)){blocked=1;}')
 # v162: a new career starts in the Civic Type R with $5,000 (was the free Huracan EVO and $30,000); a reset hands back the Civic and its marker
 for old,new in [("/* A new save starts with the Huracán EVO (the only car without a price) and $30,000. */\nconst START_MONEY=30000;","/* A new save starts with the Civic Type R (the only road car without a price) and $5,000. */\nconst START_MONEY=5000;"),
-    ("econ.money=START_MONEY;econ.owned={};econ.equip={};econ.cars={};","econ.money=START_MONEY;econ.owned={};econ.equip={};econ.cars={'civic-type-r':1};"),
+    ("econ.money=START_MONEY;econ.owned={};econ.equip={};econ.cars={};","econ.money=START_MONEY;econ.owned={};econ.equip={};econ.cars={'civic-type-r':1,'m3-e30':1};"),
     ("selectCar(Math.max(0,CARS.findIndex(c=>c.id==='huracan-evo')));","selectCar(Math.max(0,CARS.findIndex(c=>c.id==='civic-type-r')));"),
     # performance parts were never priced below half a $300K car's, so Stage 1 on a $7,000 Lada cost $6,000; they now follow the car's price all the way down (a starter with no price uses its value new), rounded to $50 under $2,000 and $100 under $5,000
     ("const perfScale=c=>clamp((c.cost||150000)/300000,.5,6);\nfunction partPrice(o,c){return o.scale&&o.p?Math.round(o.p*perfScale(c)/500)*500:o.p;}",
@@ -254,7 +254,7 @@ assert s.count(old)==1
 s=s.replace(old,"loadModels().then(()=>{window.sgpOpen=true;refreshMoney();")
 mark='Object.keys(INT_PLANS).forEach(b=>intRegister(b,INT_PLANS[b]));\n'
 assert s.count(mark)==1
-mods=''.join((root/'src'/f).read_text().rstrip('\n')+'\n' for f in ['estates.js','azur.js','azur_rear.js','azur_luxe.js','hangar.js','contracts.js','int_themes.js','estates_tail.js','rocket.js','slots.js','rivals.js','variants.js','autoreg_scenes.js','autoreg_fx.js','autoreg.js','metro.js','open_core.js','open_props.js','open_tracks.js','fr_play.js','hd_cars.js','hd_env.js','hd_post.js','hd_world.js'])
+mods=''.join((root/'src'/f).read_text().rstrip('\n')+'\n' for f in ['estates.js','azur.js','azur_rear.js','azur_luxe.js','carport_plus.js','hangar.js','contracts.js','int_themes.js','estates_tail.js','rocket.js','slots.js','rivals.js','variants.js','autoreg_scenes.js','autoreg_fx.js','autoreg.js','metro.js','open_core.js','open_props.js','open_tracks.js','fr_play.js','hd_cars.js','hd_env.js','hd_post.js','hd_world.js','car_lights.js'])
 s=s.replace(mark,mark+mods+"TRACKS.forEach(t=>{if(!t.km)try{t.km=trackGeom(t).len/1000;}catch(e){}});renderTracks();\n")
 (root/'santagata-gp.html').write_text(s)
 print(len(s))
