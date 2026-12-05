@@ -24,24 +24,24 @@ function azlKit(){const B=new Map(),get=m=>{if(!B.has(m))B.set(m,{p:[],n:[],u:[]
       g.setAttribute('normal',new THREE.Float32BufferAttribute(A.n,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(A.u,2));
       const me=new THREE.Mesh(g,m);me.receiveShadow=!m.isMeshBasicMaterial;if(m.userData.paint)me.userData.paint=true;world.add(me);});}};}
 /* the materials: Venetian plaster tinted for the reception rooms, smooth paint in the bedrooms, the claddings, the bronze, the light */
-function azlMats(){const M=o=>new THREE.MeshStandardMaterial(o),P=m=>{m.userData.paint=true;m.envMapIntensity=.3;return m;},   // matt enough not to mirror the sunset down a long wall
+function azlMats(pal){pal=pal||{};const C=(k,d)=>pal[k]!=null?pal[k]:d,M=o=>new THREE.MeshStandardMaterial(o),P=m=>{m.userData.paint=true;m.envMapIntensity=.3;return m;},   // matt enough not to mirror the sunset down a long wall
     
     pl=(c,r)=>P(worldMat({map:finTex('plaster'),color:c,roughness:r||.42},3)),sm=c=>P(M({color:c,roughness:.62})),tx=(k,t,c,r)=>P(worldMat({map:finTex(k),color:c||0xffffff,roughness:r},t)),
     wash=new THREE.CanvasTexture((()=>{const c=document.createElement('canvas');c.width=4;c.height=128;const g=c.getContext('2d'),gr=g.createLinearGradient(0,128,0,0);
       [[0,0],[.5,8],[.75,34],[.92,96],[1,170]].forEach(([t,v])=>gr.addColorStop(t,`rgb(${v},${v},${v})`));g.fillStyle=gr;g.fillRect(0,0,4,128);return c;})());
   return {
-    bronze:M({color:0x8a6a40,roughness:.3,metalness:.85}),brass:M({color:0xc9a456,roughness:.25,metalness:.9}),skirt:M({color:0x2e2620,roughness:.4,metalness:.6}),
-    cove:basicEm(0xffe4b8),glow:basicEm(0xfff0d0),red:M({color:0xb01e24,roughness:.35}),white:M({color:0xf2f0ea,roughness:.4}),
+    bronze:M({color:C('bronze',0x8a6a40),roughness:.3,metalness:.85}),brass:M({color:0xc9a456,roughness:.25,metalness:.9}),skirt:M({color:0x2e2620,roughness:.4,metalness:.6}),
+    cove:basicEm(C('cove',0xffe4b8)),glow:basicEm(0xfff0d0),red:M({color:C('red',0xb01e24),roughness:.35}),white:M({color:0xf2f0ea,roughness:.4}),
     wash:new THREE.MeshBasicMaterial({map:wash,color:0x8a7656,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}),
     cof:M({color:0xf2efe9,roughness:.85,emissive:0xfff8ee,emissiveIntensity:.12}),
     bmarble:worldMat({map:finTex('legacy:bmarble'),color:0xffffff,roughness:.16},2.5),
     stars:worldMat({map:finTex('stars'),emissiveMap:finTex('starsE'),color:0xffffff,emissive:0xfff4e0,emissiveIntensity:1.2,roughness:.7},2),
     quilt:c=>worldMat({map:finTex('quilt'),color:c,roughness:.8},1.2),
-    azure:pl(0x2c5e8c,.52),emerald:pl(0x1d5a45,.5),bordeaux:pl(0x5c1f2a),oxblood:pl(0x6e2326),green:pl(0x22443a),terra:pl(0xc27a5c,.5),petrol:pl(0x2a5058,.4),
-    aqua:sm(0x86c4bf),silk:sm(0x4a6c8c),sky:sm(0x7aa2cc),sage:sm(0x86a07e),blush:sm(0xd8a496),charcoal:sm(0x30333a),lav:sm(0x9c8ec2),dusk:sm(0x5f7fa8),clay:sm(0xb47c62),
-    graphite:P(M({color:0x30353d,roughness:.45,metalness:.15})),
-    navy:tx('felt',1,0x283256,.95),trav:tx('trav',2.4,0xffffff,.4),walnut:tx('walnutp',2.4,0xffffff,.45),slats:tx('slats',1.2,0xffffff,.55),
-    marble:tx('marbleW',3,0xffffff,.18),mosaic:tx('hex',.6,0x3a9aa0,.2)};}
+    azure:pl(C('azure',0x2c5e8c),.52),emerald:pl(C('emerald',0x1d5a45),.5),bordeaux:pl(C('bordeaux',0x5c1f2a)),oxblood:pl(C('oxblood',0x6e2326)),green:pl(C('green',0x22443a)),terra:pl(C('terra',0xc27a5c),.5),petrol:pl(C('petrol',0x2a5058),.4),
+    aqua:sm(C('aqua',0x86c4bf)),silk:sm(C('silk',0x4a6c8c)),sky:sm(C('sky',0x7aa2cc)),sage:sm(C('sage',0x86a07e)),blush:sm(C('blush',0xd8a496)),charcoal:sm(C('charcoal',0x30333a)),lav:sm(C('lav',0x9c8ec2)),dusk:sm(C('dusk',0x5f7fa8)),clay:sm(C('clay',0xb47c62)),
+    graphite:P(M({color:C('graphite',0x30353d),roughness:.45,metalness:.15})),
+    navy:tx('felt',1,C('navy',0x283256),.95),trav:tx('trav',2.4,0xffffff,.4),walnut:tx('walnutp',2.4,0xffffff,.45),slats:tx('slats',1.2,0xffffff,.55),
+    marble:tx('marbleW',3,0xffffff,.18),mosaic:tx('hex',.6,C('mosaic',0x3a9aa0),.2)};}
 /* one face of a wall. ax 'z': it runs along x at z = at; ax 'x': along z at x = at. n: the side the room is on. u0..u1 along it, y0 up to
    top (metres, or a function of u where the ceiling slopes). holes: [centre, width, bottom, top]. low: a dado {m, h} under a bronze rail.
    The colour stands 9 mm proud, in front of the white quads already 5 mm off some walls and behind anything hung (17 mm out) */
@@ -103,7 +103,10 @@ function azlRooms(){const W=z=>azW(z),U=AZ.UY,G=5.99,D=(c,w,h0,h1)=>[c,w,h0,h1],
 function azlCoffer(L,M,x0,x1,z0,z1,xs,zs,y){const d=.32,b=y-d;xs.forEach(x=>{L.box(M.cof,.3,d,z1-z0,x,y-d/2,(z0+z1)/2);L.box(M.bronze,.05,.012,z1-z0,x,b-.006,(z0+z1)/2);});
   zs.forEach(z=>{L.box(M.cof,x1-x0,d-.01,.3,(x0+x1)/2,y-d/2+.005,z);L.box(M.bronze,x1-x0,.012,.05,(x0+x1)/2,b-.002,z);});}
 /* everything above, laid into the house once it's built */
-function azLuxe(){const L=azlKit(),M=azlMats(),Kt=tplKit(),U=AZ.UY;
+/* the colours of the design on show: the one being tried, else the one applied, else the house's own */
+function azlPal(){try{const id=currentRoomId&&extBase(currentRoomId)==='azur'?currentRoomId:'azur',sh=intShown(id),sid=sh?sh.id:garageOwned(id)?intState().sel[id]:EST_SIG.azur;
+  return (INT_STYLES[sid]||{}).azPal||{};}catch(e){return {};}}
+function azLuxe(){const pal=azlPal(),L=azlKit(),M=azlMats(pal),Kt=tplKit(),U=AZ.UY;
   azlRooms().forEach(f=>azlFace(L,M,f));
   /* coffers over the dining table and the library */
   azlCoffer(L,M,-50,-20,-6,12,[-47.7,-43.5,-39.3,-35.1,-30.9,-26.7,-22.5],[-1.8,2.4,6.6,10.8],5.99);
@@ -111,9 +114,9 @@ function azLuxe(){const L=azlKit(),M=azlMats(),Kt=tplKit(),U=AZ.UY;
   /* the cinema's star ceiling */
   L.quad(M.stars,[20.1,5.982,11.9],[49.9,5.982,11.9],[49.9,5.982,-5.9],[20.1,5.982,-5.9],[0,-1,0]);
   /* upholstered walls behind the beds, a bronze cap on each */
-  [[-35,-5.875,1,U,0xe8e0d2],[27.5,-5.875,1,U,0xb8c8d8],[42.5,-5.875,1,U,0xc0ccb4],[42.5,-24,1,U,0xc8c0d6]].forEach(([x,z,n,y,c])=>{
+  const Q=pal.quilt||[0xe8e0d2,0xb8c8d8,0xc0ccb4,0xc8c0d6,0xc8d0bc];[[-35,-5.875,1,U,Q[0]],[27.5,-5.875,1,U,Q[1]],[42.5,-5.875,1,U,Q[2]],[42.5,-24,1,U,Q[3]]].forEach(([x,z,n,y,c])=>{
     L.box(M.quilt(c),7.2,3.1,.06,x,y+1.55,z+n*.04);L.box(M.bronze,7.26,.04,.09,x,y+3.12,z+n*.05);});
-  L.box(M.quilt(0xc8d0bc),.06,3.1,7.2,50-.04,1.55,-35);L.box(M.bronze,.09,.04,7.26,50-.05,3.12,-35);
+  L.box(M.quilt(Q[4]),.06,3.1,7.2,50-.04,1.55,-35);L.box(M.bronze,.09,.04,7.26,50-.05,3.12,-35);
   /* the master suite: a long fire in black marble under the picture on its east wall */
   {const x=-20.125,y=U;L.box(M.bmarble,.24,1.5,4.4,x-.12,y+.75,4);L.box(M.bronze,.26,.05,4.5,x-.13,y+1.52,4);L.box(Kt.frame,.03,.34,3.2,x-.255,y+.62,4);
     const fl=[];for(let k=0;k<12;k++){const f=new THREE.Mesh(new THREE.ConeGeometry(.07,.26,6),new THREE.MeshBasicMaterial({color:k%2?0xff8a2a:0xffc04a,transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false}));
