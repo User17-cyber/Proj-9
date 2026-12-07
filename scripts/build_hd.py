@@ -1,7 +1,7 @@
 # Builds the downloadable HD edition into dist/santagata-gp-hd and zips it:
 # local three.js, every car model (full-detail bodies, from scripts/hd_models.sh), graphics defaulting to
 # Cinematic. Open index.html straight from the folder; no server needed.
-import os, re, shutil, sys, urllib.request, zipfile
+import os, re, shutil, subprocess, sys, urllib.request, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NAME = 'santagata-gp-hd'
@@ -23,6 +23,29 @@ for url in re.findall(r'<script src="(https://[^"]+)"', s):
     else:
         urllib.request.urlretrieve(url, dst)
     s = s.replace(f'src="{url}"', f'src="vendor/{name}"')
+
+# v195: the fonts are bundled too. The page's Google Fonts stylesheet blocks rendering, so on a slow or offline
+# network the game (and the desktop app, which waits for it) sat on a blank screen until the request gave up.
+# Fetched once (as woff2, with a browser user agent) into VENDOR_CACHE/fonts, then copied in.
+for url in re.findall(r'<link rel="stylesheet" href="(https://fonts\.googleapis\.com/[^"]+)">', s):
+    fdir, cache = os.path.join(OUT, 'vendor', 'fonts'), os.path.join(VENDOR_CACHE, 'fonts')
+    os.makedirs(fdir, exist_ok=True); os.makedirs(cache, exist_ok=True)
+    css_cache = os.path.join(cache, 'fonts.css')
+    if not os.path.exists(css_cache):
+        ua = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36'
+        get = lambda u, *o: subprocess.run(['curl', '-fsSL', '-A', ua, *o, u], check=True, capture_output=True).stdout  # curl: python here lacks CA certs
+        css = get(url.replace('&amp;', '&')).decode()
+        for f in sorted(set(re.findall(r'url\((https://fonts\.gstatic\.com/[^)]+)\)', css))):
+            name = f.rsplit('/', 1)[1]
+            get(f, '-o', os.path.join(cache, name))
+            css = css.replace(f, name)
+        open(css_cache, 'w').write(css)
+    css = open(css_cache).read()
+    for name in set(re.findall(r'url\(([^)/]+\.woff2)\)', css)):
+        shutil.copy(os.path.join(cache, name), os.path.join(fdir, name))
+    open(os.path.join(fdir, 'fonts.css'), 'w').write(css)
+    s = s.replace(f'href="{url}"', 'href="vendor/fonts/fonts.css"')
+assert 'fonts.googleapis.com' not in s, 'fonts still load from the network'
 
 for m in sorted(set(re.findall(r"models/[a-z0-9_]+\.js", s))):
     src = os.path.join(ROOT, m)

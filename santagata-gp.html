@@ -714,10 +714,10 @@ CARS.push(
   blurb:'A wheel at each corner and a rally kit bolted on. The car that beat the big Healeys and Mercedes to win Monte Carlo on ten-inch wheels.'},
  {id:'ae86',model:'ae86',cost:35000,make:'Toyota',credit:SKF('Toyota AE86 Sprinter Trueno Zenki','Martin Trafas (Bexxie, formerly TinoD2)'),eng:'na',cla:.15,dims:[4.205,1.625,1.335,2.4],style:{hl:'round',tl:'bar',ex:'side2',rim:'straight'},name:'Sprinter Trueno AE86',year:1985,handling:60,ps:130,kg:940,zero60:8.3,top:118,gears:5,drive:'RWD',engine:'1.6 I4 4A-GE',cyl:4,type:'coupe',wing:0,paint:1,
   blurb:'Pop-up lights, a twin-cam that revs to 7,600 and the last rear-drive Corolla. Cheap when new, a drift legend ever since.'});
-/* ---- Honda Civic Type R (v162): the car every new career starts in, with $5,000. It has no price, so it can't be sold;
-   `value` is what it cost new, which performance parts are priced from. The Huracán EVO, the old free starter, now has to
+/* ---- Honda Civic Type R (v162): the car every new career started in, with $5,000, until v195 (now the M3 E30 is the
+   starter and the Civic costs $35,000). `value` is what it cost new, which performance parts are priced from. The Huracán EVO, the old free starter, now has to
    be bought. A save from before keeps its Huracán: the Civic's entry in econ.cars marks a save as made after the change. ---- */
-CARS.push({id:'civic-type-r',model:'civic',value:35000,make:'Honda',credit:SKF('Honda Civic Type-R','shindedhirendra780'),eng:'turbo',cla:.25,dims:[4.557,1.877,1.434,2.7],style:{hl:'bar',tl:'bar',ex:'center2',rim:'y5'},name:'Civic Type R',year:2017,handling:70,ps:320,kg:1380,zero60:5.0,top:169,gears:6,drive:'FWD',engine:'2.0 turbo I4',cyl:4,type:'coupe',wing:0,paint:6,
+CARS.push({id:'civic-type-r',model:'civic',cost:35000,value:35000,make:'Honda',credit:SKF('Honda Civic Type-R','shindedhirendra780'),eng:'turbo',cla:.25,dims:[4.557,1.877,1.434,2.7],style:{hl:'bar',tl:'bar',ex:'center2',rim:'y5'},name:'Civic Type R',year:2017,handling:70,ps:320,kg:1380,zero60:5.0,top:169,gears:6,drive:'FWD',engine:'2.0 turbo I4',cyl:4,type:'coupe',wing:0,paint:6,
   blurb:'Three exhaust tips, a wing you can see from space and 320 PS through the front wheels, kept in line by a helical diff. It held the front-drive Nürburgring record when it came out.'});
 CARS.find(c=>c.id==='huracan-evo').cost=260000;
 /* ---- Three SUVs (v163, the Defender 110 in v164), each checked to be its uploader's own work under CC BY 4.0. No clean Porsche Cayenne, GLC or GLS
@@ -794,7 +794,11 @@ const GONE_CARS={fiat126:{cost:8000,name:'126p'},citroen2cv:{cost:12000,name:'2C
     if(mine){for(const slot in mine)for(const pid in mine[slot]){const o=SHOP[slot]&&SHOP[slot].opts.find(x=>x.id===pid);if(o)back+=partPrice(o,c);}delete econ.owned[id];}
     delete econ.equip[id];}
   if(back){econ.money+=back;saveEcon();setTimeout(()=>{try{toast(`The ${left.join(' and ')} ${left.length>1?'have':'has'} left the garage · ${fmtMoney(back)} refunded`);}catch(e){}},1500);}
-  if(!econ.cars['civic-type-r']){if(store.get('money',null)!==null)econ.cars['huracan-evo']=1;econ.cars['civic-type-r']=1;if(store.get('money',null)===null)econ.cars['m3-e30']=1;saveEcon();}return r;};}
+  /* v195: a new career starts with the BMW M3 (E30) alone. The 'starterE30' flag marks such a save, as the Civic's entry did
+     for saves made from v162 to v194 (those keep their Civic); a save older than v162 still gets the Huracán and the Civic. */
+  if(!econ.cars['civic-type-r']&&!store.get('starterE30',false)){if(store.get('money',null)!==null){econ.cars['huracan-evo']=1;econ.cars['civic-type-r']=1;}else{econ.cars['m3-e30']=1;store.set('starterE30',1);}saveEcon();}return r;};}
+/* your only car can't be sold, or a new career could sell its starter and be left with nothing to drive */
+{const sc=sellCar;sellCar=function(c){if(c&&carOwned(c)&&!CARS.some(x=>x!==c&&carOwned(x)&&!x.noRace)){try{toast(`The ${c.name} is your only car: buy another before you sell it`);}catch(e){}return;}return sc.apply(this,arguments);};}
 const MPH=2.23694, G=9.81, RHO=1.225, EFF=0.85;
 // r128 treats hex colors as linear; author colors are sRGB, so convert at creation
 ['MeshStandardMaterial','MeshPhysicalMaterial','MeshBasicMaterial'].forEach(n=>{const O=THREE[n];const W=function(p){const m=new O(p);if(p&&p.color!=null)m.color.convertSRGBToLinear();if(p&&p.emissive!=null)m.emissive.convertSRGBToLinear();return m;};W.prototype=O.prototype;THREE[n]=W;});
@@ -14196,7 +14200,7 @@ const SLOTS={list(){try{const l=JSON.parse(localStorage.getItem('sgpslot:list')|
 const slotEsc=t=>String(t).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[ch]);
 const slotName=id=>{const s=SLOTS.list().find(x=>x.id===id);return s?s.name:'Test save';};
 function slotFacts(id){const P=id?'sgp~'+id+':':'sgp:',d={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(P))d[k.slice(P.length)]=localStorage.getItem(k);}}catch(e){}
-  const f=saveFacts(d),n=f.cars-(/"civic-type-r"/.test(d.cars||'')?1:0);return `${fmtMoney(f.money)} · ${n} car${n===1?'':'s'} bought · ${f.races} race${f.races===1?'':'s'}`;}
+  const f=saveFacts(d),n=f.cars-(/"civic-type-r"/.test(d.cars||'')?1:0)-(/"m3-e30"/.test(d.cars||'')&&!/"civic-type-r"/.test(d.cars||'')?1:0);return `${fmtMoney(f.money)} · ${n} car${n===1?'':'s'} bought · ${f.races} race${f.races===1?'':'s'}`;}
 function renderSlots(){const el=$('#slotRows');if(!el)return;const list=SLOTS.list(),cur=SLOT;
   const row=(id,name,note)=>`<div class="bksave"><div><b>${slotEsc(name)}${id===cur?' · playing':''}</b><small>${note}</small></div><div style="display:flex;gap:6px">`+
     (id===cur?'':`<button class="btn sm" data-go="${id}">Play</button>`)+(id?`<button class="btn sm${SLOTS.armed===id?' armed':''}" data-del="${id}">${SLOTS.armed===id?'Confirm delete':'Delete'}</button>`:'')+`</div></div>`;
@@ -17479,7 +17483,7 @@ let resetArmed=false;
 $('#resetProgress').onclick=()=>{const b=$('#resetProgress');
   if(!resetArmed){resetArmed=true;b.textContent='Tap again to wipe';setTimeout(()=>{resetArmed=false;b.textContent='Reset progress';},4000);return;}
   const pre=localSave();LS.keys().filter(k=>k.startsWith(SP)).forEach(k=>LS.remove(k));store.set('resetAt',Date.now());   // other copies must not refill a deliberate wipe
-  econ.money=START_MONEY;econ.owned={};econ.equip={};econ.cars={'civic-type-r':1,'m3-e30':1};econ.garages={};econ.garageSel='service';saveEcon();Object.assign(career,careerDefault());saveCareer();refreshCareerBadge();refreshMoney();renderCarList();updateGoBtn();
+  econ.money=START_MONEY;econ.owned={};econ.equip={};econ.cars={'m3-e30':1};store.set('starterE30',1);econ.garages={};econ.garageSel='service';saveEcon();Object.assign(career,careerDefault());saveCareer();refreshCareerBadge();refreshMoney();renderCarList();updateGoBtn();
   resetArmed=false;b.textContent='Reset progress';
   if(acct.ref){fileSave(pre);const c=newCode();store.set('backup',c);rememberCode(c).catch(()=>{});}
   $('#codeMsg').textContent='Progress wiped: money, parts and records.'+(acct.ref&&hasProgress(pre.data)?' Your old backup code still brings it back.':'');$('#codeMsg').className='';renderBackup();
@@ -17773,7 +17777,7 @@ async function loadModelFile(id){const src=MODEL_FILES[id];
     try{await loadScript(a?src+(src.includes('?')?'&':'?')+'r='+a:src,180000);return;}catch(e){await new Promise(r=>setTimeout(r,1500*(a+1)));}}
   console.warn('model failed to load',src);}
 function loadModels(){
-  const ids=Object.keys(MODEL_FILES),first=(CARS.find(c=>c.id==='civic-type-r')||{}).model;let done=0;const el=$('#loadMsg');
+  const ids=Object.keys(MODEL_FILES),first=(CARS.find(c=>c.id===(econ.cars['civic-type-r']?'civic-type-r':'m3-e30'))||{}).model;let done=0;const el=$('#loadMsg');
   const tick=()=>{if(el)el.textContent=`Loading cars · ${done}/${ids.length}`;};tick();
   const queue=ids.slice().sort((a,b)=>(b===first)-(a===first));
   const after=id=>{done++;tick();if(!window.sgpOpen||state.screen!=='garage')return;const c=CARS[state.carIdx];if(c&&c.model===id&&typeof MODELS!=='undefined'&&MODELS[id])showcase();};
@@ -17786,7 +17790,7 @@ drs.on=store.get('drs',true);applyGfx(store.get('gfx','high'));
 initAccount();
 (()=>{const h=$('#viewHint'),k='sgpui:dragHint';let seen=false;try{seen=localStorage.getItem(k)==='1';}catch(e){}if(seen)h.hidden=true;
   $('#stage').addEventListener('pointerdown',()=>{if(h.hidden)return;h.hidden=true;try{localStorage.setItem(k,'1');}catch(e){}},{passive:true});})();   // the drag hint, until the first drag
-loadModels().then(()=>{window.sgpOpen=true;refreshMoney();renderCarList();selectCar(Math.max(0,CARS.findIndex(c=>c.id==='civic-type-r')));$('#loading').hidden=true;collectIncome();refreshCareerBadge();requestAnimationFrame(frame);renderSaveState();tplStipends();});
+loadModels().then(()=>{window.sgpOpen=true;refreshMoney();renderCarList();selectCar(Math.max(0,CARS.findIndex(c=>c.id===(econ.cars['civic-type-r']?'civic-type-r':'m3-e30'))));$('#loading').hidden=true;collectIncome();refreshCareerBadge();requestAnimationFrame(frame);renderSaveState();tplStipends();});
 </script>
 
 </body></html>

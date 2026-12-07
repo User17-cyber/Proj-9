@@ -10,7 +10,7 @@ const SLOTS={list(){try{const l=JSON.parse(localStorage.getItem('sgpslot:list')|
 const slotEsc=t=>String(t).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[ch]);
 const slotName=id=>{const s=SLOTS.list().find(x=>x.id===id);return s?s.name:'Test save';};
 function slotFacts(id){const P=id?'sgp~'+id+':':'sgp:',d={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&k.startsWith(P))d[k.slice(P.length)]=localStorage.getItem(k);}}catch(e){}
-  const f=saveFacts(d),n=f.cars-(/"civic-type-r"/.test(d.cars||'')?1:0);return `${fmtMoney(f.money)} · ${n} car${n===1?'':'s'} bought · ${f.races} race${f.races===1?'':'s'}`;}
+  const f=saveFacts(d),n=f.cars-(/"civic-type-r"/.test(d.cars||'')?1:0)-(/"m3-e30"/.test(d.cars||'')&&!/"civic-type-r"/.test(d.cars||'')?1:0);return `${fmtMoney(f.money)} · ${n} car${n===1?'':'s'} bought · ${f.races} race${f.races===1?'':'s'}`;}
 function renderSlots(){const el=$('#slotRows');if(!el)return;const list=SLOTS.list(),cur=SLOT;
   const row=(id,name,note)=>`<div class="bksave"><div><b>${slotEsc(name)}${id===cur?' · playing':''}</b><small>${note}</small></div><div style="display:flex;gap:6px">`+
     (id===cur?'':`<button class="btn sm" data-go="${id}">Play</button>`)+(id?`<button class="btn sm${SLOTS.armed===id?' armed':''}" data-del="${id}">${SLOTS.armed===id?'Confirm delete':'Delete'}</button>`:'')+`</div></div>`;

@@ -92,8 +92,8 @@ assert s.count(old)==1
 s=s.replace(old,'if(G1.water-G1.y>.75&&!(G1.road)&&!(v.fly&&v.y>G1.water+.3)){blocked=1;}')
 # v162: a new career starts in the Civic Type R with $5,000 (was the free Huracan EVO and $30,000); a reset hands back the Civic and its marker
 for old,new in [("/* A new save starts with the Huracán EVO (the only car without a price) and $30,000. */\nconst START_MONEY=30000;","/* A new save starts with the Civic Type R (the only road car without a price) and $5,000. */\nconst START_MONEY=5000;"),
-    ("econ.money=START_MONEY;econ.owned={};econ.equip={};econ.cars={};","econ.money=START_MONEY;econ.owned={};econ.equip={};econ.cars={'civic-type-r':1,'m3-e30':1};"),
-    ("selectCar(Math.max(0,CARS.findIndex(c=>c.id==='huracan-evo')));","selectCar(Math.max(0,CARS.findIndex(c=>c.id==='civic-type-r')));"),
+    ("econ.money=START_MONEY;econ.owned={};econ.equip={};econ.cars={};","econ.money=START_MONEY;econ.owned={};econ.equip={};econ.cars={'m3-e30':1};store.set('starterE30',1);"),
+    ("selectCar(Math.max(0,CARS.findIndex(c=>c.id==='huracan-evo')));","selectCar(Math.max(0,CARS.findIndex(c=>c.id===(econ.cars['civic-type-r']?'civic-type-r':'m3-e30'))));"),
     # performance parts were never priced below half a $300K car's, so Stage 1 on a $7,000 Lada cost $6,000; they now follow the car's price all the way down (a starter with no price uses its value new), rounded to $50 under $2,000 and $100 under $5,000
     ("const perfScale=c=>clamp((c.cost||150000)/300000,.5,6);\nfunction partPrice(o,c){return o.scale&&o.p?Math.round(o.p*perfScale(c)/500)*500:o.p;}",
      "const perfScale=c=>clamp((c.cost||c.value||150000)/300000,.02,6);\nfunction partPrice(o,c){if(!(o.scale&&o.p))return o.p;const v=o.p*perfScale(c),st=v<2000?50:v<5000?100:500;return Math.max(st,Math.round(v/st)*st);}")]:
@@ -221,7 +221,7 @@ async function loadModelFile(id){const src=MODEL_FILES[id];
     try{await loadScript(a?src+(src.includes('?')?'&':'?')+'r='+a:src,180000);return;}catch(e){await new Promise(r=>setTimeout(r,1500*(a+1)));}}
   console.warn('model failed to load',src);}
 function loadModels(){
-  const ids=Object.keys(MODEL_FILES),first=(CARS.find(c=>c.id==='civic-type-r')||{}).model;let done=0;const el=$('#loadMsg');
+  const ids=Object.keys(MODEL_FILES),first=(CARS.find(c=>c.id===(econ.cars['civic-type-r']?'civic-type-r':'m3-e30'))||{}).model;let done=0;const el=$('#loadMsg');
   const tick=()=>{if(el)el.textContent=`Loading cars · ${done}/${ids.length}`;};tick();
   const queue=ids.slice().sort((a,b)=>(b===first)-(a===first));
   const after=id=>{done++;tick();if(!window.sgpOpen||state.screen!=='garage')return;const c=CARS[state.carIdx];if(c&&c.model===id&&typeof MODELS!=='undefined'&&MODELS[id])showcase();};

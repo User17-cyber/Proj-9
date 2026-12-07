@@ -38,10 +38,10 @@ CARS.push(
   blurb:'A wheel at each corner and a rally kit bolted on. The car that beat the big Healeys and Mercedes to win Monte Carlo on ten-inch wheels.'},
  {id:'ae86',model:'ae86',cost:35000,make:'Toyota',credit:SKF('Toyota AE86 Sprinter Trueno Zenki','Martin Trafas (Bexxie, formerly TinoD2)'),eng:'na',cla:.15,dims:[4.205,1.625,1.335,2.4],style:{hl:'round',tl:'bar',ex:'side2',rim:'straight'},name:'Sprinter Trueno AE86',year:1985,handling:60,ps:130,kg:940,zero60:8.3,top:118,gears:5,drive:'RWD',engine:'1.6 I4 4A-GE',cyl:4,type:'coupe',wing:0,paint:1,
   blurb:'Pop-up lights, a twin-cam that revs to 7,600 and the last rear-drive Corolla. Cheap when new, a drift legend ever since.'});
-/* ---- Honda Civic Type R (v162): the car every new career starts in, with $5,000. It has no price, so it can't be sold;
-   `value` is what it cost new, which performance parts are priced from. The Huracán EVO, the old free starter, now has to
+/* ---- Honda Civic Type R (v162): the car every new career started in, with $5,000, until v195 (now the M3 E30 is the
+   starter and the Civic costs $35,000). `value` is what it cost new, which performance parts are priced from. The Huracán EVO, the old free starter, now has to
    be bought. A save from before keeps its Huracán: the Civic's entry in econ.cars marks a save as made after the change. ---- */
-CARS.push({id:'civic-type-r',model:'civic',value:35000,make:'Honda',credit:SKF('Honda Civic Type-R','shindedhirendra780'),eng:'turbo',cla:.25,dims:[4.557,1.877,1.434,2.7],style:{hl:'bar',tl:'bar',ex:'center2',rim:'y5'},name:'Civic Type R',year:2017,handling:70,ps:320,kg:1380,zero60:5.0,top:169,gears:6,drive:'FWD',engine:'2.0 turbo I4',cyl:4,type:'coupe',wing:0,paint:6,
+CARS.push({id:'civic-type-r',model:'civic',cost:35000,value:35000,make:'Honda',credit:SKF('Honda Civic Type-R','shindedhirendra780'),eng:'turbo',cla:.25,dims:[4.557,1.877,1.434,2.7],style:{hl:'bar',tl:'bar',ex:'center2',rim:'y5'},name:'Civic Type R',year:2017,handling:70,ps:320,kg:1380,zero60:5.0,top:169,gears:6,drive:'FWD',engine:'2.0 turbo I4',cyl:4,type:'coupe',wing:0,paint:6,
   blurb:'Three exhaust tips, a wing you can see from space and 320 PS through the front wheels, kept in line by a helical diff. It held the front-drive Nürburgring record when it came out.'});
 CARS.find(c=>c.id==='huracan-evo').cost=260000;
 /* ---- Three SUVs (v163, the Defender 110 in v164), each checked to be its uploader's own work under CC BY 4.0. No clean Porsche Cayenne, GLC or GLS
@@ -118,4 +118,8 @@ const GONE_CARS={fiat126:{cost:8000,name:'126p'},citroen2cv:{cost:12000,name:'2C
     if(mine){for(const slot in mine)for(const pid in mine[slot]){const o=SHOP[slot]&&SHOP[slot].opts.find(x=>x.id===pid);if(o)back+=partPrice(o,c);}delete econ.owned[id];}
     delete econ.equip[id];}
   if(back){econ.money+=back;saveEcon();setTimeout(()=>{try{toast(`The ${left.join(' and ')} ${left.length>1?'have':'has'} left the garage · ${fmtMoney(back)} refunded`);}catch(e){}},1500);}
-  if(!econ.cars['civic-type-r']){if(store.get('money',null)!==null)econ.cars['huracan-evo']=1;econ.cars['civic-type-r']=1;if(store.get('money',null)===null)econ.cars['m3-e30']=1;saveEcon();}return r;};}
+  /* v195: a new career starts with the BMW M3 (E30) alone. The 'starterE30' flag marks such a save, as the Civic's entry did
+     for saves made from v162 to v194 (those keep their Civic); a save older than v162 still gets the Huracán and the Civic. */
+  if(!econ.cars['civic-type-r']&&!store.get('starterE30',false)){if(store.get('money',null)!==null){econ.cars['huracan-evo']=1;econ.cars['civic-type-r']=1;}else{econ.cars['m3-e30']=1;store.set('starterE30',1);}saveEcon();}return r;};}
+/* your only car can't be sold, or a new career could sell its starter and be left with nothing to drive */
+{const sc=sellCar;sellCar=function(c){if(c&&carOwned(c)&&!CARS.some(x=>x!==c&&carOwned(x)&&!x.noRace)){try{toast(`The ${c.name} is your only car: buy another before you sell it`);}catch(e){}return;}return sc.apply(this,arguments);};}

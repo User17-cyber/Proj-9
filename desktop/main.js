@@ -6,6 +6,7 @@ const path = require('path');
 
 const GAME = path.join(__dirname, 'game', 'index.html');
 const BG = '#0B0D12';
+const T0 = Date.now();
 const isMac = process.platform === 'darwin';
 
 // one copy at a time, so two windows never write the same save
@@ -52,15 +53,25 @@ function createMain() {
   // the desktop edition carries its name on the window and the cover, so the in-game wordmark goes
   main.webContents.on('dom-ready', () => main && main.webContents.insertCSS('#garage header .wordmark, #loading .wordmark { visibility: hidden !important; }'));
 
+  // Show the game as soon as its garage is open. The page's load event waits for every car model (about
+  // 160 MB of scripts), which the game loads in the background once the first car is in; waiting for it kept
+  // the window hidden for 10 s or more on a cold start (first launch, or a launch from the DMG).
   const started = Date.now();
-  main.webContents.once('did-finish-load', () => {
-    // keep the cover up for at least 1.8 s so it reads as a title card, not a flash
-    setTimeout(() => {
-      if (!main) return;
-      main.show(); main.focus();
-      if (splash) splash.close();
-    }, Math.max(0, 1800 - (Date.now() - started)));
+  let shown = false;
+  const reveal = () => {
+    if (shown || !main) return; shown = true;
+    // keep the cover up for at least a second so it reads as a title card, not a flash
+    setTimeout(() => { if (!main) return; main.show(); main.focus(); if (splash) splash.close(); }, Math.max(0, 1000 - (Date.now() - started)));
+  };
+  main.webContents.once('dom-ready', () => {
+    const poll = setInterval(async () => {
+      if (!main || shown) return clearInterval(poll);
+      const open = await main.webContents.executeJavaScript('!!window.sgpOpen').catch(() => false);
+      if (open) { clearInterval(poll); reveal(); }
+    }, 100);
   });
+  main.webContents.once('did-finish-load', reveal);   // whichever comes first
+  setTimeout(reveal, 30000);                          // never leave the player on the cover
   main.webContents.on('did-fail-load', (_e, code, desc) => {
     if (splash) splash.close();
     if (main) { main.show(); main.webContents.loadURL('data:text/html,' + encodeURIComponent(
@@ -73,6 +84,26 @@ function createMain() {
     const info = await main.webContents.executeJavaScript('JSON.stringify({title: document.title, cars: typeof CARS === "object" ? CARS.length : null, gl: !!document.createElement("canvas").getContext("webgl2"), wordmark: getComputedStyle(document.querySelector("#garage header .wordmark")).visibility, zfix: typeof zfixRoom === "function" ? zfixPairs(zfixFaces(world, player && player.mesh), .002).length : "missing"})');
     console.log('SGP_SNAPSHOT', info); app.quit();
   }, +(process.env.SGP_SNAPSHOT_DELAY || 8000)));
+  // test hook: SGP_TRACE=1 logs how long each stage of startup takes, then quits once the garage is open
+  if (process.env.SGP_TRACE) {
+    const t = l => console.log('SGP_TRACE', ((Date.now() - T0) / 1000).toFixed(2) + 's', l);
+    t('window created');
+    main.webContents.once('dom-ready', () => t('dom-ready'));
+    main.webContents.once('did-finish-load', () => t('did-finish-load'));
+    main.once('show', () => t('window shown'));
+    let done = false;
+    const poll = setInterval(async () => {
+      if (!main || done) return clearInterval(poll);
+      const s = await main.webContents.executeJavaScript('JSON.stringify({open: !!window.sgpOpen, msg: (document.querySelector("#loadMsg")||{}).textContent})').catch(() => null);
+      if (s && JSON.parse(s).open && !done) { done = true; clearInterval(poll); t('garage open'); main.webContents.executeJavaScript('JSON.stringify({nav: Math.round(performance.now()), res: performance.getEntriesByType("resource").map(e => [e.name.split("/").slice(-2).join("/"), Math.round(e.startTime), Math.round(e.responseEnd)]).sort((a, b) => b[2] - a[2]).slice(0, 8)})').then(x => t('resources ' + x)).catch(() => {});
+        // then follow the rest of the models loading in the background, and how long the page stalls meanwhile
+        let worst = 0; const ping = setInterval(async () => {
+          const a = Date.now(), r = await main.webContents.executeJavaScript('JSON.stringify({n: typeof MODELS!=="undefined"?Object.keys(MODELS).length:-1, pend: typeof MODEL_PENDING!=="undefined"?MODEL_PENDING:null})').catch(() => null), lag = Date.now() - a;
+          worst = Math.max(worst, lag); if (lag > 250) t('page stalled ' + lag + ' ms');
+          if (Date.now() - T0 > +(process.env.SGP_TRACE_FOR || 3000)) { clearInterval(ping); t('models ' + r + ', worst stall ' + worst + ' ms'); app.quit(); }
+        }, 200); }
+    }, 100);
+  }
   main.on('page-title-updated', e => e.preventDefault()); // keep the window titled "Sant'Agata GP", not the page's "HD - ..."
   main.on('closed', () => { main = null; });
   main.loadFile(GAME);
