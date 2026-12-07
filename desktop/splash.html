@@ -1,0 +1,14 @@
+<!doctype html>
+<!-- Launch splash: the cover art with a loading line, shown while the game window loads. -->
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'unsafe-inline'">
+<title>Sant'Agata GP</title>
+<style>
+  html,body{margin:0;height:100%;background:#0B0D12;overflow:hidden;-webkit-app-region:drag;user-select:none;cursor:default}
+  img{display:block;width:100%;height:100%;object-fit:cover}
+  .bar{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,106,19,.18);overflow:hidden}
+  .bar i{position:absolute;top:0;bottom:0;width:30%;background:#FF6A13;animation:run 1.3s cubic-bezier(.5,0,.5,1) infinite}
+  @keyframes run{from{left:-30%}to{left:100%}}
+  @media (prefers-reduced-motion:reduce){.bar i{animation:none;left:0;width:100%;opacity:.6}}
+</style></head>
+<body><img src="assets/cover.png" alt="Sant'Agata GP"><div class="bar"><i></i></div></body></html>

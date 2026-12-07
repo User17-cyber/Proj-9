@@ -1,0 +1,17 @@
+{
+  "name": "santagata-gp",
+  "productName": "Sant'Agata GP",
+  "version": "1.94.0",
+  "description": "Sant'Agata GP, the desktop edition",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.6.1",
+    "resedit": "^3.1.1"
+  }
+}

@@ -7,3 +7,5 @@ dist/
 .DS_Store
 node_modules/
 .helpers-tmp.js
+# Desktop app: the game copy build.mjs makes from dist/santagata-gp-hd
+desktop/game/

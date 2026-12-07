@@ -16018,6 +16018,432 @@ function clAttach(g,car){const L=car.dims[0],W=car.dims[1],ud=g.userData,hx=W/2-
   const grp=new THREE.Group();grp.name='carLights';grp.add(pool);grp.traverse(o=>{o.castShadow=false;o.receiveShadow=false;});g.add(grp);ud.beams=grp;}
 {const base=buildCar;buildCar=function(car,hex,withLights,simple){const g=base.apply(this,arguments);
   try{if(g&&car&&car.dims&&!car.forklift)clAttach(g,car);}catch(e){console.warn('car lights',e);}return g;};}
+/* v194: coplanar panels. Many rooms put a detail exactly on another surface (the orange stripe under the
+   pegboard, a sign on a wall, trim flush with a cabinet), and the two fight for the same depth: they
+   flicker in broken stripes as the camera moves. After a room is built, every plane or box face lying
+   within 2.5 mm of a different-looking face that points the same way and overlaps it is separated:
+   the more compact of the two moves 4 mm out (a pegboard over a wall-long stripe, a sign on a wall),
+   so the detail sits on the surface. A box caught on two opposite faces grows 8 mm on that axis
+   instead. The car on the turntable is left alone. It runs again at 1.5 s and 4 s for parts that load late. */
+let zfixTok=0;
+/* flat faces of planes and boxes, in world space, read from each geometry's bounding box so shifted
+   or rotated-in-place geometry (floors built with rotateX) is measured where it really is */
+function zfixFaces(root,skip){
+  const faces=[],pos=new THREE.Vector3(),quat=new THREE.Quaternion(),scl=new THREE.Vector3();
+  root.updateMatrixWorld(true);
+  const walk=o=>{if(o===skip||o.visible===false)return;
+    const g=o.geometry,t=g&&g.type;
+    if(o.isMesh&&!o.isInstancedMesh&&(t==='PlaneGeometry'||t==='BoxGeometry')&&!Array.isArray(o.material)){
+      if(!g.boundingBox)g.computeBoundingBox();const bb=g.boundingBox,sz=bb.getSize(new THREE.Vector3()),ctr=bb.getCenter(new THREE.Vector3());
+      o.matrixWorld.decompose(pos,quat,scl);
+      const ax=[new THREE.Vector3(1,0,0),new THREE.Vector3(0,1,0),new THREE.Vector3(0,0,1)].map(v=>v.applyQuaternion(quat));
+      const c0=ctr.clone().applyMatrix4(o.matrixWorld),h=[sz.x/2*Math.abs(scl.x),sz.y/2*Math.abs(scl.y),sz.z/2*Math.abs(scl.z)];
+      const add=(i,sg,box)=>{const j=(i+1)%3,k=(i+2)%3;if(h[j]*h[k]*4<.004)return;const n=ax[i].clone().multiplyScalar(sg),c=c0.clone().addScaledVector(n,box?h[i]:0);
+        faces.push({o,n,c,d:n.dot(c),u:ax[j],v:ax[k],uh:h[j],vh:h[k],i,sg,box});};
+      if(t==='PlaneGeometry'){const i=[sz.x,sz.y,sz.z].findIndex(v=>v<1e-6),nr=g.attributes.normal;
+        if(i>=0&&nr)add(i,Math.sign(nr.array[i])||1,false);}
+      else{const P=g.parameters,a=[P.width,P.height,P.depth].sort((x,y)=>x-y),b=[sz.x,sz.y,sz.z].sort((x,y)=>x-y);
+        if(a.every((v,n)=>Math.abs(v-b[n])<1e-4))for(let i=0;i<3;i++){add(i,1,true);add(i,-1,true);}}}
+    for(const ch of o.children)walk(ch);};
+  walk(root);return faces;
+}
+const zfixLook=x=>{const t=x.material;return t?(t.type+(t.color?t.color.getHexString():'')+(t.map?t.map.uuid:'')+(t.emissive?t.emissive.getHexString():'')+t.opacity):'';};
+/* pairs of faces that would fight: same facing, within gap, overlapping, looking different */
+function zfixPairs(faces,gap){
+  const key=(f,dd)=>Math.round(f.n.x*50)+','+Math.round(f.n.y*50)+','+Math.round(f.n.z*50)+'|'+(Math.round(f.d*200)+dd);
+  const B=new Map(),out=[],tmp=new THREE.Vector3();faces.forEach(f=>{const k=key(f,0);if(!B.has(k))B.set(k,[]);f.bi=B.get(k).push(f)-1;});
+  faces.forEach(a=>{for(const dd of [0,1]){const list=B.get(key(a,dd));if(!list)continue;
+    for(const b of list){if(b.o===a.o||(dd===0&&b.bi<=a.bi))continue;
+      if(a.n.dot(b.n)<.999||Math.abs(b.d-a.d)>gap)continue;
+      if(a.o.material===b.o.material||zfixLook(a.o)===zfixLook(b.o))continue;
+      tmp.subVectors(b.c,a.c);const du=Math.abs(tmp.dot(a.u)),dv=Math.abs(tmp.dot(a.v));
+      const bu=Math.abs(b.u.dot(a.u))*b.uh+Math.abs(b.v.dot(a.u))*b.vh,bv=Math.abs(b.u.dot(a.v))*b.uh+Math.abs(b.v.dot(a.v))*b.vh;
+      const ou=Math.min(a.uh,du+bu)-Math.max(-a.uh,du-bu),ov=Math.min(a.vh,dv+bv)-Math.max(-a.vh,dv-bv);if(ou<=.005||ov<=.005)continue;
+      out.push([a,b,ou*ov]);}}});
+  return out;
+}
+function zfixRoom(root,skip){
+  const pushes=new Map();
+  zfixPairs(zfixFaces(root,skip),.0025).forEach(([a,b])=>{
+    const ea=Math.max(a.uh,a.vh),eb=Math.max(b.uh,b.vh),mv=Math.abs(ea-eb)>.01?(ea<eb?a:b):(a.uh*a.vh<b.uh*b.vh?a:b);
+    if(!pushes.has(mv.o))pushes.set(mv.o,new Map());pushes.get(mv.o).set(mv.i+':'+mv.sg,mv);});
+  pushes.forEach((ps,o)=>{const move=new THREE.Vector3(),grow=new THREE.Vector3(1,1,1);
+    for(const f of ps.values()){const opp=f.box&&ps.get(f.i+':'+(-f.sg));
+      if(opp){if(f.sg>0)grow.setComponent(f.i,1+.008/Math.max(.01,f.c.distanceTo(opp.c)));}
+      else move.addScaledVector(f.n,.004);}
+    o.scale.multiply(grow);
+    if(move.lengthSq()>0&&o.parent){const wp=o.getWorldPosition(new THREE.Vector3()).add(move);o.parent.worldToLocal(wp);o.position.copy(wp);}
+    o.updateMatrixWorld(true);});
+  return pushes.size;
+}
+{const sc=showcase;showcase=function(){const r=sc.apply(this,arguments),tok=++zfixTok;
+  const run=()=>{if(tok!==zfixTok||state.screen!=='garage')return;try{zfixRoom(world,player&&player.mesh);}catch(e){console.warn('zfix',e);}};
+  run();setTimeout(run,1500);setTimeout(run,4000);return r;};}
+/* =====================================================================
+   v194: two more exterior designs for every house. Eleven styles drawn round each house's own footprint
+   (the sides its other designs wall in, its door, its height), each on the same grounds and backdrop as
+   the house's other designs; the towers get two new skins, the cliff house and the hangar two new
+   finishes on their own builders.
+   ===================================================================== */
+/* window centres along a run a..b, about `step` apart, kept clear of a door */
+function xsSlots(a,b,step,margin,avoid,clear){const L=b-a-2*margin;if(L<=0)return [];const n=Math.max(1,Math.round(L/step)),out=[];
+  for(let i=0;i<n;i++){const u=a+margin+(i+.5)*L/n;if(avoid!=null&&Math.abs(u-avoid)<(clear||2.4))continue;out.push(u);}return out;}
+/* window rows by height: one storey, two, or three */
+const xsRows=F=>F.rows||(F.H<6.2?[[.8,Math.min(2.4,F.H-1.7)]]:F.H<10?[[.8,2.2],[F.H/2+.4,Math.min(2.2,F.H/2-1.4)]]:[[1,2.6],[F.H/3+.8,2.6],[2*F.H/3+.6,2.4]]);
+/* the sides this house walls in, as runs along each facade */
+function xsSides(K,F){const s=arSides(K,F.x0,F.x1,F.z0,F.z1),E=K.E,d={N:[F.x0-E,F.x1+E],S:[F.x0-E,F.x1+E],W:[F.z0-.03,F.z1+.03],E:[F.z0-.03,F.z1+.03]};
+  const L=['N','W','E'].filter(k=>F.sides[k]).map(k=>{const r=F.sides[k]===true?d[k]:F.sides[k];return {k,S:s[k],a:r[0],b:r[1],m:(r[0]+r[1])/2,avoid:k==='N'?F.door:null};});
+  if(F.bandsS)L.push({k:'S',S:s.S,a:d.S[0],b:d.S[1],m:0,bands:F.bandsS});return L;}
+function xsWall(SD,m,y0,y1){SD.forEach(s=>{if(s.bands)s.bands.forEach(([a,b])=>{const lo=Math.max(a,y0),hi=Math.min(b,y1);if(hi>lo)s.S.wall(m,s.a,s.b,lo,hi);});else s.S.wall(m,s.a,s.b,y0,y1);});}
+function xsWins(SD,F,step,fn,margin){SD.filter(s=>!s.bands).forEach(s=>xsSlots(s.a,s.b,step,margin||1.6,s.avoid,2.6).forEach((u,i)=>xsRows(F).forEach(([y,h],r)=>fn(s,u,y,h,i,r))));}
+/* a pitched roof along the long side (or the one asked for), gable ends where there are walls */
+function xsPitch(K,F,m,wallM,o){o=o||{};const rd=F.ridge||((F.x1-F.x0)>=(F.z1-F.z0)?'x':'z'),span=(rd==='x'?F.z1-F.z0:F.x1-F.x0)/2+K.E;let rise=span*(o.k||.75);if(F.minRidge)rise=Math.max(rise,F.minRidge-F.H);
+  K.pitch(F.x0,F.x1,F.z0,F.z1,F.H,rise,rd,m,o.eave==null?.5:o.eave,o.end==null?.4:o.end,o.th||.22,!!F.snow&&o.snow!==false);
+  if(wallM){if(rd==='x'){if(F.sides.W)K.gableEnd(wallM,F.x0,F.x1,F.z0,F.z1,F.H,rise,'x',-1);if(F.sides.E)K.gableEnd(wallM,F.x0,F.x1,F.z0,F.z1,F.H,rise,'x',1);}
+    else{if(F.sides.N)K.gableEnd(wallM,F.x0,F.x1,F.z0,F.z1,F.H,rise,'z',-1);if(!F.openS)K.gableEnd(wallM,F.x0,F.x1,F.z0,F.z1,F.H,rise,'z',1);}}
+  return {rd,rise,span};}
+const xsN=SD=>SD.find(s=>s.k==='N');
+const XS={
+ /* black boards, a steep roof with no eaves, big oak-framed picture windows, a deck, a steel flue, birches */
+ scandi(K,XM,F,R){const E=K.E,bd=XM.T('cedar',{color:0x3a3a3c,roughness:.85}),oak=XM.M({color:0xb88a58,roughness:.6}),rf=arRoofM(K,XM.T('seam',{color:0x2a2c30,roughness:.45,metalness:.5})),SD=xsSides(K,F),N=xsN(SD);
+  xsWall(SD,bd,F.b,F.H);xsWins(SD,F,6.5,(s,u,y,h)=>s.S.win(u,y,3,h,{frame:oak,sill:false,fw:.12}));
+  if(N){N.S.door(oak,F.door,1.4,2.6,{frame:oak});N.S.bx(bd,3.2,.16,1.6,F.door,2.95,E+.8);arBox(K,oak,F.door-4.5,F.y,F.z0-E-2.6,F.door+4.5,0,F.z0-E);}
+  const r=xsPitch(K,F,rf,bd,{k:.95,eave:.12,end:.1});const fx=r.rd==='x'?F.x1-3:(F.x0+F.x1)/2+3,fz=r.rd==='x'?(F.z0+F.z1)/2:F.z1-3;K.cyl(XM.steel,.22,.22,r.rise+1.8,fx,F.H+(r.rise+1.8)/2,fz,10);
+  K.trees('birch',[[F.x0-5,F.z0-6],[F.x1+5,F.z0-4],[F.x0-8,F.z0+3],[F.x1+7,F.z0+5]].map(([x,z])=>[x,z,F.y,.9+R()*.3]),901);},
+ /* painted clapboard, white trim, a corner turret, a porch on turned posts, tall windows with cornices */
+ victorian(K,XM,F,R){const E=K.E,cb=XM.T('weather',{color:F.tint||0xa9c2b4,roughness:.7}),wt=XM.M({color:0xf6f3ea,roughness:.6}),rf=arRoofM(K,XM.T('shingle',{color:0x6a3a34,roughness:.85})),SD=xsSides(K,F),N=xsN(SD);
+  xsWall(SD,cb,F.b,F.H);xsWins(SD,F,3.6,(s,u,y,h)=>arWin(s.S,{u,y,w:1.2,h:Math.min(h,2.2),frame:wt,mx:1,my:2,surround:wt,cap:'cornice',sillM:wt}));
+  SD.filter(s=>!s.bands).forEach(s=>[s.a+.2,s.b-.2].forEach(u=>s.S.bx(wt,.32,F.H-F.b,.12,u,(F.H+F.b)/2,E+.06)));
+  xsPitch(K,F,rf,cb,{k:1.05,eave:.45,end:.35});
+  if(N){N.S.door(XM.M({color:0x7a2a2a,roughness:.5}),F.door,1.3,2.6,{frame:wt});const zf=F.z0-E,pa=F.x0+3.2,pb=F.x1-1;
+    arBox(K,wt,pa,F.y,zf-3,pb,.02,zf);for(let x=pa+.3;x<=pb;x+=2.4)arColumn(K,wt,x,zf-2.8,0,2.8,.13,'tuscan');
+    arRoofFaces(K,rf,[[[pa-.3,2.95,zf-3.3],[pb+.3,2.95,zf-3.3],[pb+.3,3.7,zf],[pa-.3,3.7,zf]]],.12,wt);arBalustrade(K,wt,pa,zf-2.9,F.door-1.2,zf-2.9,0,.9);arBalustrade(K,wt,F.door+1.2,zf-2.9,pb,zf-2.9,0,.9);
+    if(F.y<-.5)for(let i=0;i<Math.round(-F.y/.2);i++)K.box(wt,2.2,.2,.36,F.door,-.2*(i+1)+.1,zf-3.18-.36*i);
+    arTower(K,cb,{x:F.x0-E+.6,z:zf+.6,y:F.b,r:2.1,h:F.H+2.2-F.b,cap:'cone',capM:rf,steep:2.3,fin:XM.bronze,seg:8});[1,2,3].forEach(k=>K.box(XM.glow,.9,1.6,.05,F.x0-E+.6,F.H-.4+k*.0,zf+.6-2.06));
+    K.trees('rose',xsSlots(pa,pb,1.6,.4,F.door,1.6).map(x=>[x,zf-3.6,F.y,.55]),902);}},
+ /* board-marked concrete, deep window boxes, a heavy cantilevered roof, a stair tower */
+ brutal(K,XM,F,R){const E=K.E,cc=XM.T('conc',{color:0xbdb8b0,roughness:.9}),dk=XM.dark,SD=xsSides(K,F),N=xsN(SD);xsWall(SD,cc,F.b,F.H);
+  xsWins(SD,F,5.6,(s,u,y,h)=>{const w=2.6;s.S.win(u,y,w,h,{frame:dk,sill:false});s.S.bx(cc,w+.8,.4,1.1,u,y+h+.2,E+.55);s.S.bx(cc,w+.8,.4,1.1,u,y-.2,E+.55);[-1,1].forEach(t=>s.S.bx(cc,.4,h+.8,1.1,u+t*(w/2+.2),y+h/2,E+.55));});
+  K.flat(F.x0,F.x1,F.z0,F.z1,F.H,1.1,[3.5,.6,2,2],cc,XM.roofTop);
+  if(N){N.S.door(XM.M({color:0x5a3a24,roughness:.6}),F.door,1.6,2.8,{frame:dk});N.S.bx(cc,5,.5,3,F.door,3.25,E+1.5);
+    const tx=F.door>0?F.x0+2:F.x1-2;arBox(K,cc,tx-2,F.b,F.z0-E-2.4,tx+2,F.H+4.2,F.z0+2);K.box(XM.glow,.5,F.H+2.4-F.b,.05,tx,(F.H+2.4+F.b)/2+.6,F.z0-E-2.43);}
+  K.trees('grass',xScatter(R,40,(F.x0+F.x1)/2,F.z0-6,4,14,(x,z)=>z<F.z0-3.5&&Math.abs(x-F.door)>3).map(([x,z])=>[x,z,F.y,.9+R()*.4]),903);},
+ /* white plaster, a band of glazed tile, horseshoe windows in stone, merlons, a domed tower, a fountain court, palms */
+ moorish(K,XM,F,R){const E=K.E,pl=XM.T('limewash',{color:0xf4ede2,roughness:.9}),tl=XM.M({color:0x1f6f7a,roughness:.35,metalness:.1}),cd=XM.M({color:0x6a4426,roughness:.6}),stn=XM.T('limestone',{color:0xe8d8b8}),SD=xsSides(K,F),N=xsN(SD);
+  xsWall(SD,pl,F.b,F.H+1);SD.filter(s=>!s.bands).forEach(s=>{s.S.bx(tl,s.b-s.a,.36,.06,s.m,1.1,E+.03);for(let u=s.a+.5;u<s.b-.3;u+=1.5){s.S.bx(pl,.8,.5,.36,u,F.H+1.25,E-.15);s.S.bx(pl,.4,.35,.36,u,F.H+1.67,E-.15);}});
+  xsWins(SD,F,3.8,(s,u,y,h)=>arArchWin(s.S,{u,y:y+.3,w:1.4,h:Math.min(h,2.4)+.4,glass:XM.glow,frame:cd,stone:stn}));K.flat(F.x0,F.x1,F.z0,F.z1,F.H,.3,[0,0,0,0],pl,XM.roofTop);
+  arTower(K,pl,{x:F.x1+E-.2,z:F.z0-E+.2,y:F.b,r:1.7,h:F.H+5.5-F.b,cap:'dome',capM:tl,fin:XM.bronze,seg:8});
+  if(N){arArchWin(N.S,{u:F.door,y:0,w:2.4,h:3.6,glass:cd,stone:tl});const fz=F.z0-E-8;arFountain(K,XM,tl,F.door,fz,F.y,2.2);
+    K.trees('orange',[[F.door-5,fz],[F.door+5,fz],[F.door-9,fz+2],[F.door+9,fz+2]].map(([x,z])=>[x,z,F.y,.9]),904);}
+  K.palms([[F.x0-4,F.z0-6,F.y,10],[F.x1+5,F.z0-9,F.y,11],[F.x0-7,F.z0+4,F.y,9.5]]);},
+ /* walls of mirror glass between black fins, a thin black roof, a reflecting pool either side of the door */
+ mirror(K,XM,F,R){const E=K.E,mr=XM.M({color:0xb8c4cc,metalness:1,roughness:.03,envMapIntensity:1.5}),bk=XM.black,tv=XM.T('trav',{color:0xe8e4dc}),SD=xsSides(K,F),N=xsN(SD);
+  xsWall(SD,mr,F.b,F.H);SD.filter(s=>!s.bands).forEach(s=>{for(let u=s.a+.2;u<=s.b;u+=1.5)if(s.k!=='N'||Math.abs(u-F.door)>1.3)s.S.bx(bk,.12,F.H-F.b,.35,u,(F.H+F.b)/2,E+.18);});
+  K.flat(F.x0,F.x1,F.z0,F.z1,F.H,.25,[2.5,1,2.5,2.5],bk,XM.roofTop);
+  if(N){N.S.bx(bk,1.8,2.8,.1,F.door,1.4,E+.06);N.S.bx(XM.alu,.06,1.2,.1,F.door+.6,1.3,E+.14);const zf=F.z0-E,zc=zf-2.4;
+    [[F.x0+1,F.door-2],[F.door+2,F.x1-1]].forEach(([a,b])=>{if(b-a<2)return;arBox(K,tv,a-.3,F.y,zc-1.9,b+.3,F.y+.12,zc+1.9);K.geo(XM.water,new THREE.PlaneGeometry(b-a,3.2).rotateX(-AR_PI/2).translate((a+b)/2,F.y+.14,zc));});
+    arBox(K,tv,F.door-1.6,F.y,zc-2,F.door+1.6,F.y+.1,zf);}
+  K.trees('grass',xScatter(R,50,(F.x0+F.x1)/2,F.z0-8,6,16,(x,z)=>z<F.z0-6&&Math.abs(x-F.door)>2.5).map(([x,z])=>[x,z,F.y,1+R()*.4]),905);},
+ /* white render on a stone plinth, teak screens in panels, a deep roof planted with sedum, palms and agave */
+ tropical(K,XM,F,R){const E=K.E,wh=XM.M({color:0xf2f0ea,roughness:.7}),tk=XM.M({color:0x8a5a34,roughness:.65}),st=XM.T('ashlar',{color:0xa89a84}),SD=xsSides(K,F),N=xsN(SD);
+  xsWall(SD,st,F.b,Math.max(F.b,0)+.6);xsWall(SD,wh,Math.max(F.b,0)+.6,F.H);
+  SD.filter(s=>!s.bands).forEach(s=>{for(let p=s.a+.4;p<s.b-1;p+=8){const sa=p,sb=Math.min(p+4,s.b-.4);if(s.k==='N'&&sb>F.door-1.6&&sa<F.door+1.6)continue;for(let u=sa;u<=sb;u+=.32)s.S.bx(tk,.1,F.H-1.2,.12,u,(F.H+.9)/2,E+.55);
+      s.S.bx(tk,sb-sa+.2,.12,.6,(sa+sb)/2,F.H-.2,E+.3);s.S.bx(tk,sb-sa+.2,.12,.6,(sa+sb)/2,.85,E+.3);const wa=sb+.4,wb=Math.min(p+8,s.b-.4);if(wb-wa>1.2)s.S.win((wa+wb)/2,.9,wb-wa-.4,F.H-1.6,{frame:tk,mx:2,sill:false});}});
+  K.flat(F.x0,F.x1,F.z0,F.z1,F.H,.45,[3,1.4,3,3],tk,XM.T('sedum'));
+  if(N)N.S.door(tk,F.door,1.6,2.8,{frame:XM.black});
+  K.palms([[F.x0-4,F.z0-5,F.y,10],[F.x1+4,F.z0-7,F.y,11],[F.door-7,F.z0-10,F.y,9],[F.x1+6,F.z0+4,F.y,10]]);
+  K.trees('agave',xScatter(R,18,F.door,F.z0-6,3,10,(x,z)=>z<F.z0-3.6&&Math.abs(x-F.door)>2.4).map(([x,z])=>[x,z,F.y,.8+R()*.3]),906);K.trees('bougain',[[F.x0-1,F.z0-1.2],[F.x1+1,F.z0-1.2]].map(([x,z])=>[x,z,F.y,.9]),907);},
+ /* limestone over a rusticated base, pilasters, pedimented windows, a cornice and balustrade, a portico, cypress and urns */
+ palazzo(K,XM,F,R){const E=K.E,ls=XM.T('limestone',{color:0xeadfca,roughness:.8}),rs=XM.T('ashlar',{color:0xd8ccb4}),rf=arRoofM(K,XM.T('clay',{color:0xb86a48})),SD=xsSides(K,F),N=xsN(SD);
+  xsWall(SD,rs,F.b,1.6);xsWall(SD,ls,1.6,F.H);
+  xsWins(SD,F,4.2,(s,u,y,h,i,r)=>{arWin(s.S,{u,y:Math.max(y,1.9),w:1.4,h:Math.min(h,2.6),frame:XM.frame,mx:2,my:3,surround:ls,cap:r%2?'cornice':'ped',sillM:ls});});
+  SD.filter(s=>!s.bands).forEach(s=>{xsSlots(s.a,s.b,4.2,1.6,null).forEach((u,i,a)=>{if(i<a.length-1){const p=(u+a[i+1])/2;if(s.k!=='N'||Math.abs(p-F.door)>3)s.S.bx(ls,.6,F.H-1.6,.16,p,(F.H+1.6)/2,E+.08);}});
+    s.S.bx(ls,s.b-s.a+.6,.5,.7,s.m,F.H-.25,E+.3);const A=s.S.at(s.a,E+.2),B=s.S.at(s.b,E+.2);arBalustrade(K,ls,A[0],A[1],B[0],B[1],F.H,.95);});
+  arHip(K,rf,F.x0+.6,F.x1-.6,F.z0+.6,F.z1-.6,F.H,Math.max(F.minRise||0,Math.min(F.x1-F.x0,F.z1-F.z0)*.14),0);
+  if(N){N.S.door(XM.M({color:0x4a3020,roughness:.55}),F.door,1.8,3.2,{frame:ls});arPortico(K,ls,{axis:'z',out:-1,face:F.z0-E,c:F.door,w:7,depth:3,h:Math.min(F.H-1,6),n:4,r:.3,kind:'ionic',ped:true,frame:ls,roof:rf});
+    [[-1,1]].forEach(()=>{});[F.door-6,F.door+6].forEach(x=>arUrn(K,ls,x,F.z0-E-4.5,F.y,1.1));}
+  K.trees('cypress',xsSlots(F.x0-6,F.x1+6,5,0,F.door,6).map(x=>[x,F.z0-E-7,F.y,1+R()*.15]),908);},
+ /* weathering steel above a gabion plinth, tall slot windows, a steel blade by the door, planters of grass */
+ corten(K,XM,F,R){const E=K.E,ct=XM.T('seam',{color:0xa0562c,roughness:.75,metalness:.25}),gb=XM.T('stone',{color:0x9a958c}),dk=XM.dark,SD=xsSides(K,F),N=xsN(SD);
+  xsWall(SD,gb,F.b,1);xsWall(SD,ct,1,F.H);SD.filter(s=>!s.bands).forEach(s=>xsSlots(s.a,s.b,2.4,1.2,s.avoid,2).forEach(u=>s.S.win(u,1.3,.7,F.H-2,{frame:dk,sill:false})));
+  K.flat(F.x0,F.x1,F.z0,F.z1,F.H,.3,[1.4,.4,1.2,1.2],dk,XM.roofTop);
+  if(N){N.S.door(XM.M({color:0x2a2420,roughness:.6}),F.door,1.4,2.8,{frame:dk});K.box(ct,.14,3.6,3.2,F.door-1.7,1.8,F.z0-E-1.6);
+    [F.door-7,F.door+5,F.door+9].forEach(x=>{arBox(K,ct,x-1.5,F.y,F.z0-E-4.2,x+1.5,F.y+.7,F.z0-E-3);K.trees('grass',[[x-.9,F.z0-E-3.6,F.y+.7,.8],[x,F.z0-E-3.6,F.y+.7,.9],[x+.9,F.z0-E-3.6,F.y+.7,.8]],909);});}},
+ /* white board and batten, black windows, a black metal roof, a full-width porch, a brick chimney */
+ farm(K,XM,F,R){const E=K.E,wb=XM.M({color:0xf4f2ec,roughness:.75}),bat=XM.M({color:0xe6e3da,roughness:.75}),bk=XM.black,rf=arRoofM(K,XM.T('seam',{color:0x222326,roughness:.45,metalness:.55})),br=XM.T('brick',{color:0xa86a50}),oak=XM.M({color:0x9a6a40,roughness:.65}),SD=xsSides(K,F),N=xsN(SD);
+  xsWall(SD,wb,F.b,F.H);SD.filter(s=>!s.bands).forEach(s=>{for(let u=s.a+.3;u<s.b;u+=.6)s.S.bx(bat,.07,F.H-F.b,.06,u,(F.H+F.b)/2,E+.03);});
+  xsWins(SD,F,3.6,(s,u,y,h)=>s.S.win(u,y,1.4,Math.min(h,2.2),{frame:bk,mx:2,my:2,sillM:wb}));
+  const r=xsPitch(K,F,rf,wb,{k:1,eave:.5,end:.35});
+  const cx=r.rd==='x'?F.x0+2:(F.x0+F.x1)/2-3,cz=r.rd==='x'?(F.z0+F.z1)/2:F.z0+2,ch=F.H+r.rise+1.2;K.box(br,1.1,ch-F.b,1.1,cx,(ch+F.b)/2,cz);
+  if(N){N.S.door(oak,F.door,1.4,2.6,{frame:bk});const zf=F.z0-E,pa=F.x0-E,pb=F.x1+E;arBox(K,oak,pa,F.y,zf-2.8,pb,.02,zf);for(let x=pa+.2;x<=pb;x+=3)K.box(bk,.2,2.9,.2,x,1.45,zf-2.6);
+    arRoofFaces(K,rf,[[[pa-.2,2.9,zf-3],[pb+.2,2.9,zf-3],[pb+.2,3.6,zf],[pa-.2,3.6,zf]]],.12,wb);if(F.y<-.5)for(let i=0;i<Math.round(-F.y/.2);i++)K.box(oak,2.2,.2,.36,F.door,-.2*(i+1)+.1,zf-2.98-.36*i);}
+  K.trees('round',[[F.x0-7,F.z0-5],[F.x1+8,F.z0-8]].map(([x,z])=>[x,z,F.y,1+R()*.2]),910);K.trees('rose',xsSlots(F.x0,F.x1,1.8,.6,F.door,1.8).map(x=>[x,F.z0-E-3.3,F.y,.5]),911);},
+ /* streamline: white render, round glass-banded corner towers, ribbon windows under eyebrows, speed lines, a fin over the door */
+ deco(K,XM,F,R){const E=K.E,pl=XM.T('plaster',{color:0xf6f4ee,roughness:.7}),c1=XM.M({color:F.c1||0x3aa8a0,roughness:.5}),c2=XM.M({color:F.c2||0xe88a6a,roughness:.5}),bk=XM.black,SD=xsSides(K,F),N=xsN(SD);
+  xsWall(SD,pl,F.b,F.H);SD.forEach(s=>s.S.bx(pl,s.b-s.a,.9,.3,s.m,F.H+.45,E-.15));K.flat(F.x0,F.x1,F.z0,F.z1,F.H,.3,[0,0,0,0],pl,XM.roofTop);
+  SD.filter(s=>!s.bands).forEach(s=>{const runs=s.k==='N'?[[s.a+2.6,F.door-1.8],[F.door+1.8,s.b-2.6]]:[[s.a+2.6,s.b-2.6]];
+    runs.forEach(([a,b])=>{if(b-a<2)return;xsRows(F).forEach(([y,h])=>{s.S.win((a+b)/2,y+.3,b-a,h*.7,{frame:bk,mx:Math.max(2,Math.round((b-a)/1.8)),sill:false});s.S.bx(pl,b-a+.6,.12,.8,(a+b)/2,y+.3+h*.7+.25,E+.4);});});
+    [0,1,2].forEach(i=>s.S.bx(i===1?c2:c1,s.b-s.a,.09,.05,s.m,F.H-.55-i*.26,E+.03));});
+  [[F.x0-E,F.z0-E],[F.x1+E,F.z0-E]].forEach(([x,z])=>{arCylT(K,pl,1.9,1.9,F.H+1.4-F.b,x,F.b,z,28);xsRows(F).forEach(([y,h])=>K.geo(XM.glow,new THREE.CylinderGeometry(1.93,1.93,h*.6,28,1,true).translate(x,y+.3+h*.35,z)));K.geo(pl,new THREE.CylinderGeometry(2.3,2.3,.14,28).translate(x,F.H+1.45,z));});
+  if(N){N.S.door(XM.M({color:0x2a7a74,roughness:.4}),F.door,1.6,2.6,{frame:XM.alu});N.S.geo(XM.glow,new THREE.CircleGeometry(.45,24),F.door+2.4,1.9,E+.02);N.S.bx(pl,1.2,F.H+3.2-F.b,.7,F.door,(F.H+3.2+F.b)/2,E+.35);[0,1,2].forEach(i=>N.S.bx(c2,1.24,.12,.74,F.door,F.H+2.4-i*.4,E+.35));}
+  K.palms([[F.x0-5,F.z0-5,F.y,10],[F.x1+5,F.z0-6,F.y,9.5]]);},
+ /* warm stucco under a clay hip roof, green shutters, a loggia of columns at the door, cypress, olives, lavender */
+ medi(K,XM,F,R){const E=K.E,st=XM.T('plaster',{color:F.tint||0xe6c49a,roughness:.85}),cl=arRoofM(K,XM.T('clay',{color:0xc06a40})),gr=XM.M({color:0x3e6a4a,roughness:.6}),stn=XM.T('limestone',{color:0xe0d0b0}),SD=xsSides(K,F),N=xsN(SD);
+  xsWall(SD,st,F.b,F.H);xsWins(SD,F,3.4,(s,u,y,h)=>{const hh=Math.min(h,2.2);arWin(s.S,{u,y,w:1.2,h:hh,frame:XM.frame,mx:2,my:2,sillM:stn});[-1,1].forEach(t=>s.S.bx(gr,.6,hh,.06,u+t*.95,y+hh/2,E+.06));});
+  arHip(K,cl,F.x0-E,F.x1+E,F.z0-E,F.z1+E,F.H,Math.max(F.minRise||0,Math.min(F.x1-F.x0,F.z1-F.z0)*.2),.9,st);
+  if(N){N.S.door(XM.M({color:0x5a3a22,roughness:.55}),F.door,1.6,2.8,{frame:stn});const zf=F.z0-E,a=F.door-6,b=F.door+6;for(let x=a;x<=b+.01;x+=3)arColumn(K,stn,x,zf-2.6,0,3,.22,'tuscan');
+    arBox(K,stn,a-.4,3,zf-2.9,b+.4,3.4,zf);arRoofFaces(K,cl,[[[a-.6,3.4,zf-3.1],[b+.6,3.4,zf-3.1],[b+.6,4.1,zf],[a-.6,4.1,zf]]],.12,st);arBox(K,stn,a-.6,F.y,zf-3.1,b+.6,.02,zf);
+    [a-2,b+2].forEach(x=>arUrn(K,XM.T('clay',{color:0xb8603a}),x,zf-3.4,F.y,1));}
+  K.trees('cypress',[[F.x0-5,F.z0-4],[F.x0-7,F.z0+2],[F.x1+5,F.z0-5],[F.x1+7,F.z0+1]].map(([x,z])=>[x,z,F.y,1+R()*.2]),912);K.trees('olive',[[F.door-12,F.z0-10],[F.door+12,F.z0-11]].map(([x,z])=>[x,z,F.y,.9]),913);
+  K.trees('sage',xScatter(R,24,F.door,F.z0-6,3,12,(x,z)=>z<F.z0-4&&Math.abs(x-F.door)>2.6).map(([x,z])=>[x,z,F.y,.7+R()*.3]),914);}};
+/* a design: the style round the house, then the house's own grounds */
+function xsBuild(K,XM,gid,F,style){arTrees();const R=scRnd((F.seed||900)+style.length*97);XS[style](K,XM,F,R,gid);if(F.ground)F.ground(K,XM,gid,scRnd((F.seed||900)+7));}
+/* each house: its footprint, the sides its designs wall in, its door, and its grounds (as its other designs have them) */
+const XS_HOUSES={
+ tpl_house:{x0:-13,x1:13,z0:-8,z1:8,H:4.6,y:-.24,b:0,sides:{N:true,W:[-8.03,2],E:true},door:-4,seed:920,
+  ground:(K,XM,gid)=>xHouseGround(K,XM,gid,{seed:61,cw:30,cd:12,cx:-4,cz:-18.5,beds:[],trees:[[-19,-4],[19,-12,1.2],[-23,-19],[22,-25],[-10,-31,1.1],[8,-32],[-30,-28,1.2],[30,-4]],back:-38,hw:73,z0:15})},
+ tpl_estate:{x0:-22,x1:22,z0:-22,z1:8,H:5,y:-.24,b:0,sides:{N:true,W:[-22.03,-7],E:[-22.03,-7]},door:0,seed:930,
+  ground:(K,XM,gid)=>xHouseGround(K,XM,gid,{seed:67,cw:12,cd:16,cz:-41.6,beds:[],trees:[[-30,-12],[32,-16,1.2],[-36,-36,1.1],[36,-40],[-16,-50,1.2],[16,-52],[-48,-2],[48,-6,1.2]],back:-52,hw:92,z0:16})},
+ tpl_glass:{x0:-20,x1:20,z0:-17,z1:9,H:4.4,y:-.24,b:0,sides:{N:true},door:0,seed:940,
+  ground:(K,XM,gid)=>{const y=-.24;K.ground(XM.T('gravel',{color:0xd8ccb8}),7,40,0,y+.02,-53);arBack(K,gid,-47,90,21);}},
+ tpl_beach:{x0:-14,x1:14,z0:-8,z1:8,H:4.8,y:-1.6,b:-1.6,sides:{N:true,W:true},door:-1,seed:950,
+  ground:(K,XM,gid,R)=>{const GL=-1.6;K.ground(XM.T('gravel',{color:0xe8dcc0}),30,10,0,GL+.02,-17);K.trees('dune',xScatter(R,80,0,-14,14,46,(x,z)=>z<-21||Math.abs(x)>17).map(([x,z])=>[x,z,GL,.9+R()*.6]),951);K.palms([[-26,-14,GL,9],[24,-18,GL,10]]);}},
+ tpl_mansion:{x0:-30,x1:30,z0:-28,z1:12,H:9,y:-.24,b:0,sides:{N:true,W:[-28.03,-10],E:[-28.03,-10]},door:0,seed:960,
+  ground:(K,XM,gid)=>{const y=-.24,gv=XM.T('gravel',{color:0xd8d6d0});K.ground(gv,64,30,0,y+.03,-53);K.ground(gv,8,120,0,y+.03,-131);arBack(K,gid,-58,110,22);}},
+ tpl_lodge:{x0:-10.6,x1:10.6,z0:-8.35,z1:8.35,H:4.6,y:-.24,b:0,sides:{N:true,W:true,E:true},ridge:'z',openS:true,minRidge:10.4,snow:true,door:-4,seed:970,
+  ground:(K,XM,gid,R)=>{const y=-.24;K.ground(XM.T('gravel',{color:0xd8d4cc}),3,30,0,y+.02,-26);K.trees('snowpine',xScatter(R,30,0,0,16,70,(x,z)=>z<4||Math.abs(x)>28).map(([x,z])=>[x,z,y,.9+R()*.7]),971);xBack(K,0xf2f6fa,-38,-.24,70,14);}},
+ tpl_loft:{x0:-13,x1:13,z0:-8,z1:8,H:7.4,y:-.3,b:0,sides:{N:true,W:true,E:true},bandsS:[[0,.9],[5.4,7.4]],door:0,seed:980,rows:[[.8,2.4],[4.2,2.4]],
+  ground:(K,XM,gid,R)=>{const top=arLoftHill(K,XM);K.ground(XM.T('asphalt'),40,22,0,top+.02,-22);K.trees('round',[[-32,-30],[-38,-52],[30,-40],[36,-64],[-22,-72],[12,-78]].map(([x,z])=>[x,z,top,.9+R()*.4]),981);}},
+ tpl_castle:{x0:-28,x1:28,z0:-15,z1:15,H:13,y:-.24,b:0,minRise:8.8,sides:{N:true,W:[-15.03,15.8],E:[-15.03,15.8]},door:0,seed:990,
+  ground:(K,XM,gid,R)=>{const y=-.24,P=arPlace(gid);K.ground(XM.T('gravel',{color:0xc0b8a8}),66,46,0,y+.02,-40);K.ground(XM.T('gravel',{color:0xc0b8a8}),6,90,0,y+.02,-108);
+   K.trees(P.tree,[[-52,-26],[54,-38],[-56,-72],[52,-78],[-32,-92],[30,-98],[-64,0],[66,-6]].map(([x,z])=>[x,z,y,(1+R()*.4)*P.ts]),991);xBack(K,viewTop(gid),-87,-.24,98,24);}},
+ ranch:{x0:-15,x1:15,z0:-8,z1:8,H:4.2,y:-.24,b:0,sides:{N:true,W:true,E:true},door:-6,snow:true,seed:1000,ground:(K,XM)=>estGround(K,XM,EST_RANCH_GROUND)},
+ redwood:{x0:-17,x1:17,z0:-10,z1:10,H:7,y:-.24,b:0,sides:{N:true,W:true,E:true},door:2,seed:1010,ground:(K,XM)=>estGround(K,XM,EST_RED_GROUND)},
+ mesa:{x0:-26,x1:26,z0:-22,z1:12,H:8.7,y:-.24,b:0,sides:{N:true,W:true,E:true},door:0,seed:1020,rows:[[.6,3.2],[5.2,2.8]],ground:(K,XM)=>estGround(K,XM,EST_MESA_GROUND)}};
+const XS_PICKS={
+ tpl_house:[['scandi','Nordic Gable',720000,'Black-stained boards up to a steep black roof with no eaves, tall oak-framed picture windows, a deck at the door, a steel flue, birches.'],
+  ['victorian','Painted Lady',760000,'Sage clapboard and white trim, a corner turret under a shingled cone, a porch on turned posts with a balustrade, tall windows under cornices, roses.',{tint:0xa9c2b4}]],
+ tpl_estate:[['brutal','Brutalist',2700000,'Board-marked concrete, deep concrete boxes round every window, a roof slab cantilevered far over the door, a stair tower lit by one slit, grasses.'],
+  ['moorish','Riad',2900000,'White limewash, a band of teal tile, horseshoe windows in stone, stepped merlons, a domed tower, a fountain court of orange trees, palms.']],
+ tpl_glass:[['mirror','Mirror House',5200000,'A front of mirror glass between black fins that gives the garden back to itself, a thin black roof, a reflecting pool either side of the door.'],
+  ['tropical','Tropical Modern',5600000,'White render on a stone plinth, teak screens in panels between the glass, a deep roof planted with sedum, palms, agave and bougainvillea.']],
+ tpl_beach:[['medi','Riviera Villa',1700000,'Warm stucco under a clay hip roof, green shutters, a loggia of stone columns at the door, cypress, olives and lavender down to the sand.',{tint:0xecc8a0}],
+  ['victorian','Seaside Gingerbread',1900000,'Pale blue clapboard and white trim, a turret on the corner, a porch on turned posts over the dunes, steps down to the beach.',{tint:0xa8c8dc}]],
+ tpl_mansion:[['palazzo','Palazzo',13500000,'Limestone over a rusticated base, pilasters between pedimented windows, a cornice and balustrade, an Ionic portico, cypress and urns.'],
+  ['corten','Corten & Glass',12000000,'Weathering steel over a gabion plinth, tall slot windows, a steel blade by the door, planters of grass along the court.']],
+ tpl_lodge:[['farm','Mountain Farmhouse',1000000,'White board and batten, black windows, a black metal roof under snow, a porch the width of the house, a brick chimney.'],
+  ['corten','Corten Cabin',1150000,'Rusted steel above a stone plinth, slot windows, a flat black roof, a steel blade by the door, grasses in steel planters.']],
+ tpl_loft:[['brutal','Brutalist Block',540000,'Concrete with deep window boxes, a roof slab out over the door, a stair tower with a slit of light, grasses on the hill.'],
+  ['deco','Streamline Moderne',580000,'White render, round corner towers banded in glass, ribbon windows under eyebrows, teal and coral speed lines, a fin over the door.']],
+ tpl_castle:[['palazzo','Palazzo Reale',7600000,'A royal palace in limestone: rusticated base, pilasters, three tiers of pedimented windows, a balustrade, a great portico, cypress avenues.'],
+  ['medi','Castello Toscano',6800000,'The great hall as a Tuscan villa: warm stucco under a steep clay hip roof, green shutters in three tiers, a loggia of stone columns, cypress and olives.',{tint:0xe2b88a}]],
+ ranch:[['farm','White Farmhouse',460000,'White board and batten, black windows, a black metal roof under snow, a porch the width of the house, a brick chimney.'],
+  ['scandi','Nordic Lodge',500000,'Black-stained boards, a steep roof with no eaves, oak-framed picture windows, a deck, a steel flue, birches in the snow.']],
+ redwood:[['corten','Corten Retreat',1300000,'Weathering steel over a gabion plinth among the redwoods, tall slot windows, a flat roof, a steel blade at the door.'],
+  ['mirror','Mirror Cabin',1700000,'Mirror glass between black fins, so the house all but disappears into the forest, a thin black roof, a reflecting pool.']],
+ mesa:[['moorish','Riad',7000000,'White limewash and teal tile, horseshoe windows in two tiers, merlons, a domed tower, a fountain court of orange trees, palms.'],
+  ['medi','Spanish Colonial',7500000,'Ochre stucco under a clay hip roof, shutters, a loggia of stone columns, cypress, olive and lavender in the desert.',{tint:0xd8a878}]]};
+Object.entries(XS_PICKS).forEach(([base,list])=>{const L=EXT_DESIGNS[base],F=XS_HOUSES[base];if(!L||!F)return;
+  list.forEach(([style,name,price,blurb,o])=>{const FF=Object.assign({},F,o||{});L.push({id:'xs_'+style,name,price,blurb,build:(K,XM,gid)=>xsBuild(K,XM,gid,FF,style)});});});
+/* the towers: a concrete egg-crate or a bronze diagrid up the tower, and a crown to match */
+function xsTowerSkin(K,XM,kind,bx,y0,y1,skipS){const {x0,x1,z0,z1}=bx,m=kind==='brutal'?XM.T('conc',{color:0xc8c2b8,roughness:.9}):XM.M({color:0x7a5a36,roughness:.35,metalness:.85});
+  [['N',z0,-1,'x',x0,x1],['S',z1,1,'x',x0,x1],['W',x0,-1,'z',z0,z1],['E',x1,1,'z',z0,z1]].forEach(([k,p,o,ax,a,b])=>{
+    const put=(u,y,len,h,d,th)=>ax==='x'?K.box(m,len,h,th,u,y,p+o*d):K.box(m,th,h,len,p+o*d,y,u),segs=skipS&&k==='S'?[[y0,skipS[0]],[skipS[1],y1]]:[[y0,y1]];
+    if(kind==='brutal')segs.forEach(([ya,yb])=>{if(yb-ya<1)return;for(let u=a+1.6;u<b-1;u+=3.2)put(u,(ya+yb)/2,.45,yb-ya,.55,1.1);for(let y=ya+4.2;y<yb;y+=4.2)put((a+b)/2,y,b-a+1.2,.4,.6,1.2);});
+    else segs.forEach(([ya,yb])=>{const Hd=8.4,W=(b-a)/4,A=(u,yy)=>ax==='x'?[u,yy,p+o*.35]:[p+o*.35,yy,u];for(let y=ya;y+Hd<=yb+.01;y+=Hd)for(let i=0;i<4;i++){const ua=a+i*W,ub=ua+W;arBeam(K,m,...A(ua,y),...A(ub,y+Hd),.32,.32);arBeam(K,m,...A(ub,y),...A(ua,y+Hd),.32,.32);}
+      for(let y=ya;y<=yb;y+=Hd)put((a+b)/2,y,b-a+.7,.3,.35,.4);});});return m;}
+function extAptSkin(kind){return (K,XM,gid)=>{arAptBody(K,XM);const m=xsTowerSkin(K,XM,kind,{x0:-19,x1:19,z0:-15,z1:7.33},-80,38.6,[-.6,4.9]);
+  if(kind==='brutal'){K.box(m,40,3.4,24.4,0,40.3,-3.83);K.box(m,14,4,10,0,43.6,-3.83);[-12,12].forEach(x=>K.box(XM.glow,6,1.2,.05,x,40.3,-16.06));}
+  else{K.box(XM.glow,30,5,16,0,41.2,-3.83);arBox(K,m,-15.3,38.6,-12.2,15.3,38.9,4.5);arBox(K,m,-15.3,43.6,-12.2,15.3,43.9,4.5);for(let x=-15;x<=15;x+=3)[-12,4.3].forEach(z=>K.box(m,.25,5,.25,x,41.2,z));K.cyl(m,.3,.5,14,0,50.9,-3.83,10);}
+  xCityBack(K,0,-4,12,55,true);};}
+function extPentSkin(kind){return (K,XM,gid)=>{const cc=XM.T('conc',{color:0xc8c2b8,roughness:.9}),bz=XM.M({color:0x7a5a36,roughness:.35,metalness:.85});
+  arPentTop(K,XM,kind==='brutal'?{wall:cc,roof:false}:{});K.box(XM.cur,38.73,230,28.73,3.03,-115.35,3.03);const m=xsTowerSkin(K,XM,kind,{x0:-16.33,x1:22.4,z0:-11.33,z1:17.4},-100,-.4);
+  if(kind==='brutal'){K.ring(cc,-16,16,-11,11,6.4,8.6,.4,'',.7);K.box(cc,8,3,6,-8,8.3,-6);K.box(XM.glow,6,.8,.05,-8,8.3,-9.03);}
+  else{for(let x=-15.5;x<=15.5;x+=1.4)K.box(bz,.14,6.4,.3,x,3.2,-11.5);for(let z=-10.5;z<=10.5;z+=1.4)K.box(bz,.3,6.4,.14,-16.5,3.2,z);K.ring(bz,-16,16,-11,11,6.9,7.4,.3,'',.3);K.cyl(bz,.25,.4,10,0,12.4,0,10);}
+  xCityBack(K,3,3,17,63,false);};}
+EXT_DESIGNS.tpl_apt&&EXT_DESIGNS.tpl_apt.push({id:'xs_brutal',name:'Brutalist Tower',price:240000,blurb:'Concrete fins and floor slabs make an egg-crate up the whole tower, a heavy concrete crown with a plant room and lit slots.',build:extAptSkin('brutal')},
+  {id:'xs_bronze',name:'Bronze Diagrid',price:280000,blurb:'A bronze diagrid braced across every face, two floors to a bay, crowned by a glass lantern on bronze posts and a mast.',build:extAptSkin('bronze')});
+EXT_DESIGNS.tpl_pent&&EXT_DESIGNS.tpl_pent.push({id:'xs_brutal',name:'Concrete Crown',price:4300000,blurb:'Concrete fins and slabs up the tower, the penthouse walled in concrete under a thick crown with a lit plant room.',build:extPentSkin('brutal')},
+  {id:'xs_bronze',name:'Bronze Lantern',price:4900000,blurb:'A bronze diagrid up the tower and bronze fins round the penthouse, a bronze band at the roof and a mast.',build:extPentSkin('bronze')});
+/* the cliff house and the hangar: two new finishes on their own builders */
+EXT_DESIGNS.azur&&EXT_DESIGNS.azur.push({id:'xs_sand',name:'Sandstone & Teak',price:10000000,blurb:'Honey sandstone and teak roof plates, teak fins and fascias, bronze details: the house warm against the sea.',
+   build:(K,XM)=>extAzurBuild(K,XM,{wall:XM.T('limestone',{color:0xd8b88a}),roof:XM.M({color:0x6a4a32,roughness:.6}),fascia:XM.M({color:0x8a5a34,roughness:.5}),fin:XM.M({color:0x8a5a34,roughness:.5}),accent:XM.bronze})},
+  {id:'xs_verd',name:'Verdigris',price:11000000,blurb:'Pale concrete under copper gone green: patinated roof plates, fins and fascias, dark slate details.',
+   build:(K,XM)=>extAzurBuild(K,XM,{wall:XM.T('conc',{color:0xa6aaa2}),roof:XM.T('patina'),fascia:XM.T('patina'),fin:XM.T('patina'),accent:XM.M({color:0x2e3a34,roughness:.5})})});
+EXT_DESIGNS.neonarcade&&EXT_DESIGNS.neonarcade.push({id:'xs_olive',name:'Olive Drab',price:1300000,blurb:'A wartime field hangar: olive corrugated iron over khaki render, dark steel, stencilled lettering on the gable.',
+   build:(K,XM)=>hgExt(K,XM,{roof:hgCorr(XM,0x5a6040,.25),wall:XM.M({color:0xb8ac88,roughness:.85}),trim:XM.M({color:0x3a4030,roughness:.6,metalness:.3}),door:hgCorr(XM,0x6a7050),accent:XM.M({color:0x2a2c24,roughness:.6}),sign:'#e8e2c8'})},
+  {id:'xs_polished',name:'Polished Aluminium',price:1800000,blurb:'Mirror-bright aluminium from the vault to the doors, deep blue steel and lettering, like an airliner fresh from the factory.',
+   build:(K,XM)=>hgExt(K,XM,{roof:hgCorr(XM,0xeef2f6,.9),wall:XM.M({color:0xd8dde2,roughness:.25,metalness:.85}),trim:XM.M({color:0x1e4a8a,roughness:.4,metalness:.4}),door:hgCorr(XM,0xdfe4ea,.85),accent:XM.M({color:0x1e4a8a,roughness:.5}),sign:'#1e4a8a'})});
+/* =====================================================================
+   v194: the Properties panel (once "Garages"). It fills the left of the screen, full height: the list of
+   properties on one side, and on the other everything about the one you're looking at, with its
+   exterior, interior, view and name in tabs and room to read each option. The 3D view shifts over
+   to sit in the space beside the panel, so whatever you pick is seen at once. Picking a property or an
+   option only shows it; buying is always one press of a Buy button that says what it costs. "Full
+   screen" drops the panel to a bar at the bottom with arrows to step through the options.
+   Keys: Up/Down step through properties, Left/Right through options, Esc backs out.
+   The older pickers still render their chips into the list; this lays them out afresh after them.
+   ===================================================================== */
+let ppSec=null,ppDockOn=false,ppRaf=0,ppScroll=false,ppPrev='',ppAct=null,ppBlocks={};
+const PP_SECS=[['ext','Exterior','.xpick'],['int','Interior','.ipick'],['view','View','.vpick:not(.xpick):not(.ipick)'],['own','Name','.gctl']];
+const ppLook=()=>garagePreview||currentGarage().id;
+/* the panel's frame, built once round the old dialog's parts */
+(function(){const dlg=$('#garages'),card=dlg&&dlg.querySelector('.card');if(!card)return;dlg.classList.add('pp');
+  const h2=card.querySelector('h2'),sub=card.querySelector('.sub'),tabs=card.querySelector('.gtabs'),note=$('#gtNote'),list=$('#garageList'),acts=card.querySelector('.actions');
+  h2.textContent='Properties';sub.textContent='Pick a property to look round it. Nothing is bought until you press Buy.';
+  const tp=tabs.querySelector('[data-t=pre]'),tt=tabs.querySelector('[data-t=tpl]');if(tp)tp.textContent='Ready-made';if(tt)tt.textContent='Templates';
+  const gb=$('#garagesBtn');if(gb)gb.textContent='Properties';
+  const head=document.createElement('div');head.className='pphead';const x=document.createElement('button');x.className='ppx';x.title='Close (Esc)';x.setAttribute('aria-label','Close');x.textContent='×';
+  x.onclick=()=>$('#garagesClose').onclick();head.append(h2,sub,x);
+  const left=document.createElement('div');left.className='ppleft';left.append(tabs,note,list);
+  const det=document.createElement('div');det.id='ppDetail';const dock=document.createElement('div');dock.id='ppDock';
+  card.prepend(head);head.after(left);left.after(det);det.after(dock);
+  if(acts){const k=document.createElement('span');k.className='ppkeys';k.textContent='↑ ↓ properties · ← → options · Esc close';acts.querySelector('.money').before(k);}
+  card.addEventListener('click',e=>{const b=e.target.closest('[data-pp],[data-s]');if(!b||b.disabled)return;
+    if(b.dataset.s){ppSection(b.dataset.s);return;}const a=b.dataset.pp,look=ppLook();
+    if(a==='buy'){garageArmed=look;pickGarage(look);}else if(a==='move')pickGarage(look);
+    else if(a==='dock')ppDock(true);else if(a==='undock')ppDock(false);
+    else if(a==='out'){setOut(!gview.out);renderGarages();}
+    else if(a==='sel'){if(ppAct)ppAct();}else if(a==='prev'||a==='next')ppCycle(a==='prev'?-1:1);});})();
+/* what each option chip does: show it, never buy it */
+const ppPick={
+  ext:(look,id)=>{const L=EXT_DESIGNS[extBase(look)],S=extState(),own=id===L[0].id||!!(S.owned[look]||{})[id];if(extDesign(look)===id&&(!own||!garageOwned(look)||(S.sel[look]||L[0].id)===id))return;pickExterior(look,id);},
+  int:(look,id)=>{if(!id){if(intPreview&&intPreview.g===look)pickInterior(look,'');return;}if(intPreview&&intPreview.g===look&&intPreview.d===id)return;pickInterior(look,id);},
+  view:(look,id)=>{const v=VIEWS.find(x=>x.id===id),S=tplViews(),own=v.price===0||S.owned[id];if(tplView(look)===id&&(!own||!garageOwned(look)||!viewPreview))return;pickView(look,id);}};
+/* the option on show in a section, and the one button that acts on it */
+function ppSel(k,look){const m=econ.money+tplCredit(look),house=garageOwned(look),need=p=>({dis:true,t:'Need '+shortMoney(p-m)+' more'});
+  if(k==='ext'){const L=EXT_DESIGNS[extBase(look)],id=extDesign(look),d=L.find(x=>x.id===id)||L[0],S=extState(),own=d.id===L[0].id||!!(S.owned[look]||{})[d.id];
+    return {name:d.name,blurb:d.blurb,tag:own?(d.id===L[0].id?'Included':'Owned'):shortMoney(d.price),own,
+      btn:own?null:!house?{dis:true,t:'Buy the house first'}:m<d.price?need(d.price):{t:'Buy '+d.name+' · '+shortMoney(d.price),a:()=>{extPreview={g:look,d:d.id};extArmed=d.id;pickExterior(look,d.id);}}};}
+  if(k==='int'){const sh=intShown(look);if(!sh)return {name:'As it is',blurb:'The room as you have it now.',tag:'Showing',own:true,btn:null};
+    const S=intState(),own=!!(S.owned[look]||{})[sh.id],applied=S.sel[look]===sh.id;
+    return {name:sh.name,blurb:sh.blurb,tag:own?(applied?'Applied':'Owned'):shortMoney(sh.price),own,
+      btn:!house?{dis:true,t:'Buy the house first'}:own?{t:(applied?'Apply again':'Apply')+' · free',a:()=>{intPreview={g:look,d:sh.id};pickInterior(look,sh.id);}}:m<sh.price?need(sh.price):{t:'Buy '+sh.name+' · '+shortMoney(sh.price),a:()=>{intPreview={g:look,d:sh.id};intArmed=sh.id;pickInterior(look,sh.id);}}};}
+  if(k==='view'){const id=tplView(look),v=VIEWS.find(x=>x.id===id)||VIEWS[0],S=tplViews(),own=v.price===0||!!S.owned[v.id];
+    return {name:v.name,blurb:v.blurb,tag:own?'Owned':shortMoney(v.price),own,
+      btn:own?null:m<v.price?need(v.price):{t:'Buy the '+v.name+' view · '+shortMoney(v.price),a:()=>{viewPreview={g:look,v:v.id};viewArmed=v.id;pickView(look,v.id);}}};}
+  return null;}
+const ppEsc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+const ppBtn=(b,cls)=>b?`<button class="btn ${cls||'primary'}" data-pp="sel" ${b.dis?'disabled':''}>${ppEsc(b.t)}</button>`:'';
+function ppSection(k){ppSec=k;try{if(k==='ext'&&EXT_CAM[currentRoomId]&&!gview.out)setOut(true);else if(k!=='ext'&&k!=='own'&&gview.out)setOut(false);}catch(e){}renderGarages();}
+/* lay the panel out from what the older renderers put in the list */
+function ppLayout(ls,bs){const list=$('#garageList'),det=$('#ppDetail'),dock=$('#ppDock');if(!list||!det)return;
+  const look=ppLook(),cur=currentGarage().id,g=GARAGES.find(x=>x.id===look),card=list.querySelector(`.groom[data-g="${CSS.escape(look)}"]`);
+  ppBlocks={};PP_SECS.forEach(([k,,sel])=>{const el=list.querySelector(':scope > '+sel);if(el){el.remove();ppBlocks[k]=el;}});list.querySelectorAll(':scope > .vpick, :scope > .gctl').forEach(e=>e.remove());
+  list.querySelectorAll('.groom').forEach(b=>{const id=b.dataset.g,gg=GARAGES.find(x=>x.id===id),em=b.querySelector('em');b.classList.remove('armed');
+    if(em)em.textContent=cur===id?'Home':garageOwned(id)?'Owned':gg&&gg.price?shortMoney(gg.price):'Free';
+    b.onclick=()=>{if(ppLook()!==id)pickGarage(id);};});
+  list.scrollTop=ls||0;if(ppScroll&&card){card.scrollIntoView({block:'nearest'});ppScroll=false;}
+  if(!g){det.innerHTML='<div class="ppempty">Pick a property on the left.</div>';dock.innerHTML='';ppAct=null;return;}
+  const own=garageOwned(look),home=cur===look,cant=!own&&econ.money<g.price;
+  const name=card?card.querySelector('b').innerHTML:ppEsc((gNames()[look])||g.name),meta=card&&card.querySelector('small.gmeta');
+  const main=home?'<span class="pphome">You live here</span>':own?'<button class="btn primary" data-pp="move">Move in</button>':
+    `<button class="btn primary" data-pp="buy" ${cant?'disabled':''}>${cant?'Need '+shortMoney(g.price-econ.money)+' more':g.price?'Buy for '+fmtMoney(g.price):'Take it · free'}</button>`;
+  const ks=PP_SECS.filter(([k])=>ppBlocks[k]);if(!ks.some(([k])=>k===ppSec))ppSec=ks.length?ks[0][0]:null;
+  det.innerHTML=`<div class="pptop"><div class="pptitle">${name}</div>${meta?meta.outerHTML:''}<p class="ppblurb">${ppEsc(g.blurb||'')}</p>
+    <div class="ppacts">${main}${EXT_CAM[currentRoomId]?`<button class="vbtn" data-pp="out">${gview.out?'See inside':'See outside'}</button>`:''}<button class="vbtn" data-pp="dock">Full screen</button></div></div>`+
+    (ks.length?`<div class="pptabs" role="tablist">${ks.map(([k,n])=>{const c=ppBlocks[k].querySelectorAll('.vchip').length;return `<button class="pptab ${k===ppSec?'on':''}" role="tab" data-s="${k}">${k==='own'&&g.tpl?'Name & copies':n}${c?` <small>${c}</small>`:''}</button>`;}).join('')}</div>`:'')+
+    `<div id="ppBody">${card?'':'<div class="ppempty">This property is on the other tab. Pick one here to look at it.</div>'}</div>`;
+  const body=$('#ppBody'),blk=ppSec&&ppBlocks[ppSec];ppAct=null;let sel=null;
+  if(blk&&card){const k=ppSec;sel=ppSel(k,look);
+    if(sel){const bar=document.createElement('div');bar.className='ppsel';bar.innerHTML=`<div class="t"><b>${ppEsc(sel.name)}</b><span>${ppEsc(sel.blurb||'')}</span></div><em class="${sel.own?'own':''}">${ppEsc(sel.tag)}</em>${ppBtn(sel.btn)}`;blk.prepend(bar);ppAct=sel.btn&&sel.btn.a||null;}
+    blk.querySelectorAll('.vchip').forEach(c=>{const id='x' in c.dataset?c.dataset.x:'i' in c.dataset?c.dataset.i:c.dataset.v;c.classList.remove('armed');
+      const em=c.querySelector('em'),on=c.classList.contains('on'),o=c.classList.contains('owned');
+      if(em){let p=null;if(k==='ext'){const d=EXT_DESIGNS[extBase(look)].find(x=>x.id===id);p=d&&d.price;}else if(k==='int'){const d=(intList(look)||[]).find(x=>x.id===id);p=d&&d.price;}else if(k==='view'){const v=VIEWS.find(x=>x.id===id);p=v&&v.price;}
+        em.textContent=k==='int'&&!id?(on?'Showing':'Back to it'):o?(on?(k==='int'&&intState().sel[look]===id?'Applied':'Showing'):k==='int'&&intState().sel[look]===id?'Applied':'Owned'):p!=null?shortMoney(p):em.textContent;}
+      if(c.title&&!c.querySelector('small')){const s=document.createElement('small');s.textContent=c.title;c.append(s);}
+      c.onclick=()=>ppPick[k](look,id);});
+    const dup=blk.querySelector('[data-a=dup]');if(dup){const fam=tplBase(look),B=GARAGES.find(x=>x.id===fam);dup.classList.remove('armed');if(B&&!dup.disabled)dup.textContent='Buy another · '+shortMoney(B.price);dup.onclick=()=>{tplDupArmed=fam;tplBuyAnother(fam);};}
+    body.append(blk);if(ppPrev===look+'|'+k)body.scrollTop=bs||0;ppPrev=look+'|'+k;}
+  /* the bar at the bottom in full screen */
+  const sname=(PP_SECS.find(([k])=>k===ppSec)||[])[1];
+  dock.innerHTML=`<div class="ppdn"><small>${own?(home?'Your home':'Owned'):g.price?shortMoney(g.price):'Free'}</small><b>${name}</b></div>`+
+    (sel?`<button class="vbtn ppar" data-pp="prev" aria-label="Previous option">‹</button><div class="ppdo"><small>${ppEsc(sname)}</small><b>${ppEsc(sel.name)}</b><em class="${sel.own?'own':''}">${ppEsc(sel.tag)}</em></div><button class="vbtn ppar" data-pp="next" aria-label="Next option">›</button>`+ppBtn(sel.btn):'')+
+    (!own&&!(sel&&sel.btn&&!sel.btn.dis)?`<button class="btn primary" data-pp="buy" ${cant?'disabled':''}>${cant?'Need '+shortMoney(g.price-econ.money)+' more':'Buy house · '+shortMoney(g.price)}</button>`:'')+
+    `<button class="btn" data-pp="undock">Back to menu</button>`;
+  ppStart();}
+{const rg=renderGarages;renderGarages=function(){const L=$('#garageList'),ls=L?L.scrollTop:0,B=$('#ppBody'),bs=B?B.scrollTop:0;const r=rg.apply(this,arguments);try{ppLayout(ls,bs);}catch(e){console.warn('properties',e);}return r;};}
+/* step through the options of the open section, or the properties in the list */
+function ppCycle(dir){const look=ppLook(),blk=ppSec&&ppBlocks[ppSec];if(!blk||!ppPick[ppSec])return;const cs=[...blk.querySelectorAll('.vchip')];if(!cs.length)return;
+  let i=cs.findIndex(c=>c.classList.contains('on'));i=(i<0?(dir>0?-1:0):i)+dir;i=(i+cs.length)%cs.length;cs[i].click();}
+function ppStep(dir){const rows=[...$('#garageList').querySelectorAll('.groom')];if(!rows.length)return;let i=rows.findIndex(r=>r.dataset.g===ppLook());
+  i=i<0?(dir>0?0:rows.length-1):Math.max(0,Math.min(rows.length-1,i+dir));const id=rows[i].dataset.g;if(id!==ppLook()){ppScroll=true;pickGarage(id);}}
+function ppDock(on){ppDockOn=!!on;const d=$('#garages');if(d)d.classList.toggle('dock',ppDockOn);ppCam();}
+/* the 3D view, moved over to the space beside the panel */
+function ppCam(){const d=$('#garages'),on=d&&!d.hidden&&!ppDockOn&&state.screen==='garage'&&typeof camera==='object'&&renderer;
+  if(!on){if(camera&&camera.userData.pp!=null){camera.clearViewOffset();delete camera.userData.pp;}return;}
+  const cv=renderer.domElement.getBoundingClientRect(),r=d.querySelector('.card').getBoundingClientRect(),W=cv.width,H=cv.height,P=r.right-cv.left;
+  if(W<=0||H<=0||P<=0||P>W*.85){if(camera.userData.pp!=null){camera.clearViewOffset();delete camera.userData.pp;}return;}
+  const z=gview.out?1+1.4*P/W:1.12,c=P+(W-P)/2,x=Math.round(W/2-c*z),y=Math.round(H/2-H/2*z),key=x+','+y+','+W+','+H;
+  if(camera.userData.pp!==key){camera.setViewOffset(W,H,x,y,Math.round(W*z),Math.round(H*z));camera.userData.pp=key;}}
+function ppTick(){ppRaf=0;ppCam();const d=$('#garages');if(d&&!d.hidden)ppRaf=requestAnimationFrame(ppTick);}
+function ppStart(){if(!ppRaf)ppRaf=requestAnimationFrame(ppTick);}
+document.addEventListener('keydown',e=>{const d=$('#garages');if(!d||d.hidden||state.screen!=='garage')return;const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable))return;
+  const k=e.key;let used=true;
+  if(k==='Escape'){if(ppDockOn)ppDock(false);else $('#garagesClose').onclick();}
+  else if(k==='ArrowUp'||k==='ArrowDown'){if(ppDockOn)used=false;else ppStep(k==='ArrowUp'?-1:1);}
+  else if(k==='ArrowLeft'||k==='ArrowRight')ppCycle(k==='ArrowLeft'?-1:1);
+  else used=false;
+  if(used){e.preventDefault();e.stopImmediatePropagation();}},true);
+/* opening starts on the panel, with the first section; closing puts the view back */
+setTimeout(()=>{const gb=$('#garagesBtn'),gc=$('#garagesClose');
+  if(gb&&gb.onclick){const ob=gb.onclick;gb.onclick=function(){ppDock(false);ppSec=null;ppPrev='';const r=ob.apply(this,arguments);ppStart();return r;};}
+  if(gc&&gc.onclick){const oc=gc.onclick;gc.onclick=function(){ppDockOn=false;$('#garages').classList.remove('dock');const r=oc.apply(this,arguments);ppCam();return r;};}},0);
+(function(){const s=document.createElement('style');s.id='ppCss';s.textContent=`
+#garages.pp{place-items:start;background:linear-gradient(90deg,rgba(8,9,13,.5),rgba(8,9,13,0) 72%);pointer-events:none}
+#garages.pp .card{pointer-events:auto;box-sizing:border-box;width:min(1040px,64vw,calc(100vw - 32px));min-width:min(720px,calc(100vw - 32px));max-width:none;height:calc(100vh - 32px);margin:16px;padding:18px 24px 14px;
+  display:grid;grid-template-columns:minmax(240px,320px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"head head" "left det" "acts acts";gap:14px 24px;background:rgba(17,19,25,.97)}
+.pphead{grid-area:head;display:flex;align-items:center;gap:18px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.pphead h2{margin:0;font-size:30px;line-height:1}.pphead .sub{margin:0;flex:1;font-size:14px}
+.ppx{flex:none;width:38px;height:38px;padding:0;font-size:26px;line-height:1;color:var(--muted);background:transparent;border:1px solid var(--line);cursor:pointer}.ppx:hover,.ppx:focus-visible{color:var(--text);border-color:var(--muted)}
+.ppleft{grid-area:left;display:flex;flex-direction:column;min-height:0}
+#garages.pp .gtabs{margin:0 0 8px}
+#garages.pp #garageList{flex:1;min-height:0;max-height:none;overflow-y:auto;margin:0;gap:4px;padding-right:4px}
+#garages.pp #garageList .groom{padding:9px 12px;cursor:pointer}
+#garages.pp #garageList .groom b{font-size:15px}#garages.pp #garageList .groom em{font-size:13px;align-self:start}
+#garages.pp #garageList .groom span,#garages.pp #garageList .groom small.gmeta{display:none}
+#garages.pp #garageList .groom.look{border-color:var(--accent);background:rgba(255,106,19,.1);box-shadow:inset 3px 0 0 var(--accent)}
+#ppDetail{grid-area:det;display:flex;flex-direction:column;min-height:0;min-width:0}
+.pptop{flex:none}
+.pptitle{font-family:var(--display);font-weight:700;font-size:30px;letter-spacing:.03em;text-transform:uppercase;line-height:1.05;color:var(--text)}
+.pptitle small.gtype{display:block;margin-top:4px;font-family:var(--body);font-weight:400;font-size:12px;letter-spacing:.08em;color:var(--muted)}
+#ppDetail small.gmeta{display:block;margin-top:6px;font-size:13px;color:var(--muted)}#ppDetail small.gmeta .inc{font-style:normal}
+.ppblurb{margin:8px 0 0;font-size:14px;line-height:1.5;color:var(--muted);max-width:75ch}
+.ppacts{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 0 16px}
+.ppacts .vbtn{padding:8px 14px}.pphome{font-family:var(--display);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--good);padding:8px 4px}
+#garages .btn[disabled]{opacity:.45;cursor:not-allowed;filter:grayscale(.6)}
+.pptabs{flex:none;display:flex;gap:2px;border-bottom:1px solid var(--line)}
+.pptab{font-family:var(--display);font-weight:600;font-size:15px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding:10px 18px 9px;background:transparent;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer}
+.pptab small{font-size:11px;opacity:.7;letter-spacing:0}.pptab:hover{color:var(--text)}.pptab.on{color:var(--text);border-bottom-color:var(--accent)}
+#ppBody{flex:1;min-height:0;overflow-y:auto;padding:0 4px 8px 0;margin-top:16px}
+#ppBody .vpick{margin:0;padding:0;border:0;background:none}#ppBody .vpick>.label{display:none}
+.ppsel{position:sticky;top:0;z-index:2;box-shadow:0 10px 14px -8px rgba(0,0,0,.7);display:flex;align-items:center;gap:16px;padding:14px 16px;background:#1b1e26;border:1px solid var(--line);border-left:3px solid var(--accent)}
+.ppsel{flex-wrap:wrap;row-gap:10px}.ppsel .t{flex:1 1 300px;min-width:0}.ppsel b{display:block;font-family:var(--display);font-weight:700;font-size:19px;letter-spacing:.03em;text-transform:uppercase}
+.ppsel span{margin-top:3px;font-size:13px;line-height:1.45;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ppsel em,.ppdo em{flex:none;font-style:normal;font-family:var(--display);font-weight:700;font-size:15px;color:var(--warn)}.ppsel em.own,.ppdo em.own{color:var(--good)}
+.ppsel .btn{flex:none;white-space:nowrap}
+#ppBody .vchips{grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin:14px 0 10px}
+#ppBody .vchip{min-height:96px;padding:12px 14px;gap:4px;cursor:pointer;justify-content:flex-start}
+#ppBody .vchip b{font-size:16px;line-height:1.15}#ppBody .vchip em{font-family:var(--display);font-weight:700;font-size:13px}
+#ppBody .vchip small{font-size:12px;line-height:1.4;color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#ppBody .vchip:hover{border-color:var(--muted)}#ppBody .vchip.on{background:rgba(255,106,19,.08)}#ppBody .vchip.cant{opacity:.62}
+#ppBody .vnote{font-size:13px}
+#ppBody .gctl{margin:0;padding:14px 16px;border:1px solid var(--line);gap:10px}#ppBody .gctl .gname{font-size:15px;padding:8px 12px}
+.ppempty{margin:40px auto;color:var(--muted);text-align:center}
+#garages.pp .actions{grid-area:acts;margin:0;display:flex;align-items:center;gap:16px;padding-top:10px;border-top:1px solid var(--line)}
+.ppkeys{font-size:12px;color:var(--muted);letter-spacing:.04em}
+#ppDock{display:none}
+body:has(#garages.pp:not([hidden])) :is(#specs,#carlist,#stageName,#stage .sub){visibility:hidden}
+#garages.pp.dock{place-items:end center;background:transparent}
+#garages.pp.dock .card{display:block;width:auto;max-width:calc(100vw - 32px);min-width:0;height:auto;padding:10px 14px;margin:0 0 18px}
+#garages.pp.dock .card>:not(#ppDock){display:none}
+#garages.pp.dock #ppDock{display:flex;align-items:center;gap:12px}
+.ppdn,.ppdo{display:flex;flex-direction:column;min-width:0}.ppdn small,.ppdo small{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.ppdn b,.ppdo b{font-family:var(--display);font-weight:700;font-size:17px;letter-spacing:.03em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+.ppdn small.gtype{display:none}.ppdn{padding-right:12px;border-right:1px solid var(--line)}.ppdo{min-width:190px;align-items:center;text-align:center}
+.ppar{font-size:22px;line-height:1;padding:6px 14px}
+@media (max-width:900px){#garages.pp .card{grid-template-columns:1fr;grid-template-rows:auto minmax(0,38%) minmax(0,1fr) auto;grid-template-areas:"head" "left" "det" "acts";width:calc(100vw - 32px);min-width:0}}
+`;document.head.appendChild(s);})();
 TRACKS.forEach(t=>{if(!t.km)try{t.km=trackGeom(t).len/1000;}catch(e){}});renderTracks();
 /* =====================================================================
    VIEWS WITH LIFE IN THEM. The beach gets its people, umbrellas, a

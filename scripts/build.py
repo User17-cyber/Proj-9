@@ -254,7 +254,7 @@ assert s.count(old)==1
 s=s.replace(old,"loadModels().then(()=>{window.sgpOpen=true;refreshMoney();")
 mark='Object.keys(INT_PLANS).forEach(b=>intRegister(b,INT_PLANS[b]));\n'
 assert s.count(mark)==1
-mods=''.join((root/'src'/f).read_text().rstrip('\n')+'\n' for f in ['estates.js','azur.js','azur_rear.js','azur_luxe.js','carport_plus.js','hangar.js','contracts.js','int_themes.js','estates_tail.js','rocket.js','slots.js','rivals.js','variants.js','autoreg_scenes.js','autoreg_fx.js','autoreg.js','metro.js','open_core.js','open_props.js','open_tracks.js','fr_play.js','hd_cars.js','hd_env.js','hd_post.js','hd_world.js','car_lights.js'])
+mods=''.join((root/'src'/f).read_text().rstrip('\n')+'\n' for f in ['estates.js','azur.js','azur_rear.js','azur_luxe.js','carport_plus.js','hangar.js','contracts.js','int_themes.js','estates_tail.js','rocket.js','slots.js','rivals.js','variants.js','autoreg_scenes.js','autoreg_fx.js','autoreg.js','metro.js','open_core.js','open_props.js','open_tracks.js','fr_play.js','hd_cars.js','hd_env.js','hd_post.js','hd_world.js','car_lights.js','zfix.js','ext_more.js','props_ui.js'])
 s=s.replace(mark,mark+mods+"TRACKS.forEach(t=>{if(!t.km)try{t.km=trackGeom(t).len/1000;}catch(e){}});renderTracks();\n")
 (root/'santagata-gp.html').write_text(s)
 print(len(s))

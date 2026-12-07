@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- Sant'Agata GP app icon: a striped dusk sun over the hills and an S-bend road running up to it.
+     ?mac renders the 1024 macOS tile (rounded square inside the standard transparent margin);
+     without it the tile fills the square, for Windows. Rendered by art/render.mjs. -->
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:transparent;width:1024px;height:1024px;overflow:hidden}svg{display:block}</style></head>
+<body>
+<svg id="s" xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0B0D12"/><stop offset=".45" stop-color="#241326"/><stop offset=".62" stop-color="#7a2a12"/><stop offset=".7" stop-color="#d4520f"/></linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd24a"/><stop offset=".6" stop-color="#ff8a1f"/><stop offset="1" stop-color="#ff5a10"/></linearGradient>
+    <mask id="cut"><rect width="1024" height="1024" fill="#fff"/><g fill="#000"><rect y="470" width="1024" height="14"/><rect y="508" width="1024" height="20"/><rect y="552" width="1024" height="26"/></g></mask>
+    <linearGradient id="road" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2e38"/><stop offset="1" stop-color="#14171e"/></linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ff7a1a" stop-opacity=".6"/><stop offset="1" stop-color="#ff7a1a" stop-opacity="0"/></radialGradient>
+    <clipPath id="tile"><rect id="tileRect" x="0" y="0" width="1024" height="1024" rx="200"/></clipPath>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".10"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  </defs>
+  <g id="art" clip-path="url(#tile)">
+    <rect width="1024" height="1024" fill="url(#bg)"/>
+    <circle cx="512" cy="470" r="330" fill="url(#glow)"/>
+    <circle cx="512" cy="450" r="215" fill="url(#sun)" mask="url(#cut)"/>
+    <path d="M0 600 C160 560 300 590 430 600 C560 610 700 560 840 575 C930 585 990 590 1024 586 L1024 1024 L0 1024Z" fill="#26131b"/>
+    <path d="M0 655 C180 630 340 650 512 652 C690 654 860 628 1024 640 L1024 1024 L0 1024Z" fill="#120d14"/>
+    <!-- S-bend road in perspective, narrowing to the horizon under the sun -->
+    <path d="M200 1024 C260 900 700 880 700 790 C700 720 470 720 480 668 L520 664 C540 706 790 712 800 790 C810 900 520 930 560 1024Z" fill="url(#road)"/>
+    <path d="M200 1024 C260 900 700 880 700 790 C700 720 470 720 480 668" fill="none" stroke="#FF6A13" stroke-width="12"/>
+    <path d="M560 1024 C520 930 810 900 800 790 C790 712 540 706 520 664" fill="none" stroke="#FF6A13" stroke-width="12"/>
+    <path d="M380 1024 C420 910 750 890 750 790 C750 716 505 714 500 666" fill="none" stroke="#EEEAE0" stroke-width="9" stroke-dasharray="46 40" opacity=".85"/>
+    <rect width="1024" height="1024" fill="url(#sheen)"/>
+  </g>
+</svg>
+<script>
+  // macOS icons sit inside a transparent margin (824 px body on a 1024 canvas); Windows tiles fill the square
+  // (the clip follows the group's transform, so the tile scales with the art: 824 px with ~185 px corners)
+  if (location.search.includes('mac')) { document.getElementById('art').setAttribute('transform', 'translate(100,100) scale(.8046875)');
+    document.getElementById('tileRect').setAttribute('rx', 230); }
+</script>
+</body></html>
