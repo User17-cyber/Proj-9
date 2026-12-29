@@ -18,9 +18,13 @@ function vSurfY(h,x,z,r){let y=-1;h.parts.forEach(p=>{if(p.group!=='body'||p.key
   for(let i=0;i<P.length;i+=3)if(Math.abs(P[i]-x)<r&&Math.abs(P[i+2]-z)<r&&P[i+1]>y)y=P[i+1];});return y;}
 const vBez=(a,b,c,d,t)=>{const u=1-t;return [u*u*u*a[0]+3*u*u*t*b[0]+3*u*t*t*c[0]+t*t*t*d[0],u*u*u*a[1]+3*u*u*t*b[1]+3*u*t*t*c[1]+t*t*t*d[1]];};
 
-/* Jesko Attack: the Absolut's body with the Attack's aero - a top-mounted rear wing on two swan necks, endplates, and two
-   canards on each front corner. */
+/* Jesko Absolut: the shared Jesko body with its two tail fins in place of a wing. */
+VARIANTS.absolut=h=>{[-.7,.7].forEach(x=>vAdd(h,'paint',vSide([[-1.55,.9],[-2.10,1.06],[-2.40,1.09],[-2.38,.82],[-1.6,.86]],.014,x)));};
+/* Jesko Attack: the same body with the tail 24 cm shorter and the Attack's aero - a deep front splitter, a top-mounted
+   rear wing on two swan necks, endplates, and two canards on each front corner. */
 VARIANTS.attack=h=>{
+  h.parts.forEach(p=>{if(p.group!=='body')return;const P=p.geo.attributes.position.array;for(let i=2;i<P.length;i+=3)if(P[i]<-1.72)P[i]=-1.72+(P[i]+1.72)*.65;p.geo.attributes.position.needsUpdate=true;p.geo.computeBoundingSphere();});
+  {const nose=x=>2.18-.36*Math.pow(Math.abs(x)/.93,1.9),X=Array.from({length:21},(_,i)=>-.8+i*.08);vAdd(h,'carbon',vPlan([...X.map(x=>[x,nose(x)+.12]),...X.map(x=>[x,nose(x)-.02]).reverse()],.014,.112));}
   const z0=-1.66,c=.52,span=1.84,y0=1.17,lift=.1,up=[],lo=[];   // inverted wing: trailing edge raised
   for(let i=0;i<=12;i++){const u=i/12,zc=z0-u*c,yc=y0+u*u*lift,th=.075*(1.4845*Math.sqrt(u)-.63*u-1.758*u*u+1.4215*u*u*u-.5075*u*u*u*u);up.push([zc,yc+th*.35]);lo.push([zc,yc-th*.65]);}
   vAdd(h,'carbon',vSide(up.concat(lo.reverse()),span,0));

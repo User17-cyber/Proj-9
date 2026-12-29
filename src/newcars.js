@@ -59,8 +59,8 @@ Object.assign(CARS.find(c=>c.id==='murcielago-sv'),{model:'murcisv',cost:450000,
 /* ---- Jesko Attack and Chiron Super Sport (v170), built from the Jesko and Chiron models with the variant layer
    (variants.js): the Attack's wing and canards on the Jesko body, and the Chiron stretched into the Super Sport's
    longtail with louvred front wings. Credits follow their base models. ---- */
-/* v193: the Jesko's model came from another game with no licence; it now runs on our own, lofted by scripts/jesko_gen.mjs. */
-{const J=CARS.find(c=>c.id==='jesko'),C=CARS.find(c=>c.id==='chiron');J.cost=13000000;J.credit='Model: built for Sant’Agata GP from published dimensions and photos';
+/* v193: the Jesko's model came from another game with no licence; it now runs on our own, lofted by scripts/cars/jesko.mjs. */
+{const J=CARS.find(c=>c.id==='jesko'),C=CARS.find(c=>c.id==='chiron');J.variant='absolut';J.cost=13000000;J.credit='Model: built for Sant’Agata GP from published dimensions and photos';
 CARS.push(
  {id:'jesko-attack',model:'jesko',variant:'attack',make:'Koenigsegg',credit:J.credit,eng:'turbo',cla:3.0,dims:[4.61,2.03,1.21,2.70],style:J.style,name:'Jesko Attack',year:2021,ps:1600,kg:1420,zero60:1.6,top:280,gears:9,drive:'RWD',engine:'5.0 twin-turbo V8',cyl:8,type:'hyper',wing:0,paint:0,noAI:true,cost:12000000,grip:1.4,pwr:1.45,muMax:3.4,lock:1.45,nosPower:2.3,nosDrain:.7,nosRefill:1.8,
   blurb:'The track Jesko: a swan-neck wing and front canards pull down over a tonne at speed. It gives up the Absolut\'s top speed for corners nothing else in the garage can follow it through.'},
@@ -101,7 +101,7 @@ CARS.push(
   const GONE=['carrera-gt','ford-gt','zonda-cinque','f1-lm'];
   const FIX={revuelto:SKF('Free Lamborghini Revuelto','ALIEEEN'),testarossa:SKF('Ferrari Testarossa 84 Low Poly','kekis69 (now kekomag)')};
   CARS.forEach(c=>{if(SRC[c.id])c.src=SRC[c.id];if(GONE.includes(c.id))c.gone=true;if(FIX[c.id])c.credit=FIX[c.id];});}
-/* v192: the Murciélago is back, on a model of our own: scripts/murcielago_gen.mjs lofts it from published dimensions and photos. */
+/* v192: the Murciélago is back, on a model of our own: scripts/cars/murcielago.mjs lofts it from published dimensions and photos. */
 Object.assign(CARS.find(c=>c.id==='murcielago'),{credit:'Model: built for Sant’Agata GP from published dimensions and photos'});
 /* ---- The Aventador SVJ and Ultimae drew on a model taken from a mobile racing game (no credit, no licence). Both now
    use SDC's own SVJ, CC BY 4.0. The Huracán STO and Jesko keep theirs: no clean free alternative exists yet. ---- */

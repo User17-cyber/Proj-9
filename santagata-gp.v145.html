@@ -343,6 +343,7 @@ kbd{font-family:var(--display);font-weight:700;font-size:12px;letter-spacing:.06
 #loading{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:10}
 #loading[hidden]{display:none!important}
 #loading .wordmark{font-size:22px}
+#loading .version{font-family:var(--body);font-size:11px;font-weight:500;letter-spacing:.12em;color:var(--muted);opacity:.82}
 @media (max-width:1240px){
   #garage main,#garage footer{grid-template-columns:230px 1fr 260px;gap:18px}
   .dbtn{font-size:15px;padding:10px 14px}
@@ -381,7 +382,7 @@ kbd{font-family:var(--display);font-weight:700;font-size:12px;letter-spacing:.06
 </style>
 
 <canvas id="c"></canvas>
-<div id="loading"><div style="display:grid;gap:14px;justify-items:center"><div class="wordmark">Sant'Agata <b>GP</b></div><div class="label" id="loadMsg">Loading cars</div></div></div>
+<div id="loading"><div style="display:grid;gap:14px;justify-items:center"><div class="wordmark">Sant'Agata <b>GP</b></div><div class="label" id="loadMsg">Loading cars</div><div class="version" id="loadVersion">__SGP_VERSION__</div></div></div>
 
 <div id="garage" class="overlay">
   <header>

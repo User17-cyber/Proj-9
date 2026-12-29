@@ -343,6 +343,7 @@ kbd{font-family:var(--display);font-weight:700;font-size:12px;letter-spacing:0;b
 #loading{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:10}
 #loading[hidden]{display:none!important}
 #loading .wordmark{font-size:22px}
+#loading .version{font-family:var(--body);font-size:11px;font-weight:500;letter-spacing:0;color:var(--muted);opacity:.82}
 @media (max-width:1240px){
   #garage main,#garage footer{grid-template-columns:230px 1fr 260px;gap:18px}
   .dbtn{font-size:15px;padding:10px 14px}
@@ -381,7 +382,7 @@ kbd{font-family:var(--display);font-weight:700;font-size:12px;letter-spacing:0;b
 </style>
 
 <canvas id="c"></canvas>
-<div id="loading"><div style="display:grid;gap:14px;justify-items:center"><div class="wordmark">Sant'Agata <b>GP</b></div><div class="label" id="loadMsg">Loading cars</div></div></div>
+<div id="loading"><div style="display:grid;gap:14px;justify-items:center"><div class="wordmark">Sant'Agata <b>GP</b></div><div class="label" id="loadMsg">Loading cars</div><div class="version" id="loadVersion">v200</div></div></div>
 
 <div id="garage" class="overlay">
   <header>
@@ -735,8 +736,8 @@ Object.assign(CARS.find(c=>c.id==='murcielago-sv'),{model:'murcisv',cost:450000,
 /* ---- Jesko Attack and Chiron Super Sport (v170), built from the Jesko and Chiron models with the variant layer
    (variants.js): the Attack's wing and canards on the Jesko body, and the Chiron stretched into the Super Sport's
    longtail with louvred front wings. Credits follow their base models. ---- */
-/* v193: the Jesko's model came from another game with no licence; it now runs on our own, lofted by scripts/jesko_gen.mjs. */
-{const J=CARS.find(c=>c.id==='jesko'),C=CARS.find(c=>c.id==='chiron');J.cost=13000000;J.credit='Model: built for Sant’Agata GP from published dimensions and photos';
+/* v193: the Jesko's model came from another game with no licence; it now runs on our own, lofted by scripts/cars/jesko.mjs. */
+{const J=CARS.find(c=>c.id==='jesko'),C=CARS.find(c=>c.id==='chiron');J.variant='absolut';J.cost=13000000;J.credit='Model: built for Sant’Agata GP from published dimensions and photos';
 CARS.push(
  {id:'jesko-attack',model:'jesko',variant:'attack',make:'Koenigsegg',credit:J.credit,eng:'turbo',cla:3.0,dims:[4.61,2.03,1.21,2.70],style:J.style,name:'Jesko Attack',year:2021,ps:1600,kg:1420,zero60:1.6,top:280,gears:9,drive:'RWD',engine:'5.0 twin-turbo V8',cyl:8,type:'hyper',wing:0,paint:0,noAI:true,cost:12000000,grip:1.4,pwr:1.45,muMax:3.4,lock:1.45,nosPower:2.3,nosDrain:.7,nosRefill:1.8,
   blurb:'The track Jesko: a swan-neck wing and front canards pull down over a tonne at speed. It gives up the Absolut\'s top speed for corners nothing else in the garage can follow it through.'},
@@ -777,7 +778,7 @@ CARS.push(
   const GONE=['carrera-gt','ford-gt','zonda-cinque','f1-lm'];
   const FIX={revuelto:SKF('Free Lamborghini Revuelto','ALIEEEN'),testarossa:SKF('Ferrari Testarossa 84 Low Poly','kekis69 (now kekomag)')};
   CARS.forEach(c=>{if(SRC[c.id])c.src=SRC[c.id];if(GONE.includes(c.id))c.gone=true;if(FIX[c.id])c.credit=FIX[c.id];});}
-/* v192: the Murciélago is back, on a model of our own: scripts/murcielago_gen.mjs lofts it from published dimensions and photos. */
+/* v192: the Murciélago is back, on a model of our own: scripts/cars/murcielago.mjs lofts it from published dimensions and photos. */
 Object.assign(CARS.find(c=>c.id==='murcielago'),{credit:'Model: built for Sant’Agata GP from published dimensions and photos'});
 /* ---- The Aventador SVJ and Ultimae drew on a model taken from a mobile racing game (no credit, no licence). Both now
    use SDC's own SVJ, CC BY 4.0. The Huracán STO and Jesko keep theirs: no clean free alternative exists yet. ---- */
@@ -1433,7 +1434,7 @@ function buildCar(car,hex,withLights,simple){
 }
 /* ---------- Embedded 3D model (quantized, simplified from the FBX) ---------- */
 const MODEL_CACHE={};
-const MODEL_FLIP={gemera:true};   // models whose source faces -z: the Gemera's lamps sit at -z and its engine at +z
+const MODEL_FLIP={gemera:true,murcisv:'body'};   // models whose source faces -z: the Gemera's lamps sit at -z and its engine at +z
 /* Some sources were mirrored without their triangles being turned round, so the
    outside of those parts was back-face culled and you looked straight into them.
    A part whose winding contradicts its own normals (the EVO's left wheels, tail
@@ -1472,7 +1473,7 @@ function smoothNormals(g){const P=g.attributes.position.array,N=g.attributes.nor
   N.set(out);}
 function loadModel(id){if(MODEL_CACHE[id])return MODEL_CACHE[id];const M=MODELS[id];const bin=atob(M.data);const bytes=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
   const dv=new DataView(bytes.buffer);const hlen=dv.getUint32(0,true);const h=JSON.parse(new TextDecoder().decode(bytes.subarray(4,4+hlen)));let base=4+hlen;while(base%4)base++;
-  h.parts.forEach(p=>{const n=p.n,B=bytes.buffer;const P=new Int16Array(B,base+p.po,n*3),N=p.n16?new Int16Array(B,base+p.no,n*3):new Int8Array(B,base+p.no,n*3),U=new Int16Array(B,base+p.uo,n*2);const I=p.big?new Uint32Array(B,base+p.io,p.tris*3):new Uint16Array(B,base+p.io,p.tris*3);
+  h.parts.forEach(p=>{const n=p.n,B=bytes.buffer;const P=new Int16Array(B,base+p.po,n*3),N=p.n16?new Int16Array(B,base+p.no,n*3):new Int8Array(B,base+p.no,n*3),U=p.uo<0?new Int16Array(n*2):new Int16Array(B,base+p.uo,n*2);const I=p.big?new Uint32Array(B,base+p.io,p.tris*3):new Uint16Array(B,base+p.io,p.tris*3);
     const pos=new Float32Array(n*3);for(let i=0;i<n;i++)for(let a=0;a<3;a++)pos[i*3+a]=(P[i*3+a]+32768)/65535*(p.mx[a]-p.mn[a])+p.mn[a];
     const nor=new Float32Array(n*3);for(let i=0;i<n*3;i++)nor[i]=N[i]/(p.n16?32767:127);const uv=new Float32Array(n*2);for(let i=0;i<n*2;i++)uv[i]=U[i]/4096;
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nor,3));g.setAttribute('uv',new THREE.BufferAttribute(uv,2));g.setIndex(new THREE.BufferAttribute(I.slice(),1));p.geo=g;});
@@ -1481,7 +1482,9 @@ function loadModel(id){if(MODEL_CACHE[id])return MODEL_CACHE[id];const M=MODELS[
      steered with its rear wheels. Turn it round, then re-label the wheels from where
      they now sit (FL is +x, +z on every other model). Wheel parts are pivot-local,
      so rotating them about their own pivot matches rotating the whole car. */
-  if(MODEL_FLIP[id]){h.parts.forEach(p=>p.geo.rotateY(Math.PI));const map={},np={};
+  if(MODEL_FLIP[id]==='body'){const K={clearglass:'redglass',redglass:'clearglass',light:'red',red:'light'},P=h.pivots,o={FL:'RR',FR:'RL',RL:'FR',RR:'FL'},np={};
+    h.parts.forEach(p=>{if(p.group!=='body')return;p.geo.rotateY(Math.PI);p.key=K[p.key]||p.key;});for(const k in P){const q=P[o[k]];np[k]=[-q[0],P[k][1],-q[2]];}h.pivots=np;
+  }else if(MODEL_FLIP[id]){h.parts.forEach(p=>p.geo.rotateY(Math.PI));const map={},np={};
     for(const k in h.pivots){const q=h.pivots[k],x=-q[0],z=-q[2],nk=(z>0?'F':'R')+(x>0?'L':'R');np[nk]=[x,q[1],z];map[k]=nk;}
     h.pivots=np;h.parts.forEach(p=>{if(map[p.group])p.group=map[p.group];});}
   fixWinding(h);h.parts.forEach(p=>carNormals(p));
@@ -14286,9 +14289,13 @@ function vSurfY(h,x,z,r){let y=-1;h.parts.forEach(p=>{if(p.group!=='body'||p.key
   for(let i=0;i<P.length;i+=3)if(Math.abs(P[i]-x)<r&&Math.abs(P[i+2]-z)<r&&P[i+1]>y)y=P[i+1];});return y;}
 const vBez=(a,b,c,d,t)=>{const u=1-t;return [u*u*u*a[0]+3*u*u*t*b[0]+3*u*t*t*c[0]+t*t*t*d[0],u*u*u*a[1]+3*u*u*t*b[1]+3*u*t*t*c[1]+t*t*t*d[1]];};
 
-/* Jesko Attack: the Absolut's body with the Attack's aero - a top-mounted rear wing on two swan necks, endplates, and two
-   canards on each front corner. */
+/* Jesko Absolut: the shared Jesko body with its two tail fins in place of a wing. */
+VARIANTS.absolut=h=>{[-.7,.7].forEach(x=>vAdd(h,'paint',vSide([[-1.55,.9],[-2.10,1.06],[-2.40,1.09],[-2.38,.82],[-1.6,.86]],.014,x)));};
+/* Jesko Attack: the same body with the tail 24 cm shorter and the Attack's aero - a deep front splitter, a top-mounted
+   rear wing on two swan necks, endplates, and two canards on each front corner. */
 VARIANTS.attack=h=>{
+  h.parts.forEach(p=>{if(p.group!=='body')return;const P=p.geo.attributes.position.array;for(let i=2;i<P.length;i+=3)if(P[i]<-1.72)P[i]=-1.72+(P[i]+1.72)*.65;p.geo.attributes.position.needsUpdate=true;p.geo.computeBoundingSphere();});
+  {const nose=x=>2.18-.36*Math.pow(Math.abs(x)/.93,1.9),X=Array.from({length:21},(_,i)=>-.8+i*.08);vAdd(h,'carbon',vPlan([...X.map(x=>[x,nose(x)+.12]),...X.map(x=>[x,nose(x)-.02]).reverse()],.014,.112));}
   const z0=-1.66,c=.52,span=1.84,y0=1.17,lift=.1,up=[],lo=[];   // inverted wing: trailing edge raised
   for(let i=0;i<=12;i++){const u=i/12,zc=z0-u*c,yc=y0+u*u*lift,th=.075*(1.4845*Math.sqrt(u)-.63*u-1.758*u*u+1.4215*u*u*u-.5075*u*u*u*u);up.push([zc,yc+th*.35]);lo.push([zc,yc-th*.65]);}
   vAdd(h,'carbon',vSide(up.concat(lo.reverse()),span,0));
@@ -18925,7 +18932,7 @@ function startRace(){const c=CARS[state.carIdx];if(!carOwned(c)){buyCar(c);retur
   game={mode:state.mode,t:0,started:false,done:false,msg:'',lap:1,laps:(TRACKS.find(t=>t.id===state.track)||TRACKS[0]).laps||3,lapStart:0,lapTimes:[],best:store.get(bestKey(),null),idx:0,lastIdx:0,pos:1,react:null,foul:false,et:null,trap:null,rivalET:null,marks:{},top:0,dist:0,zeroStart:null,resultShown:false,offRoad:false,newBest:false,everScraped:false,paidKm:0,paidTop:0,bestET:store.get(bestKey(),null),held:0,snap:JSON.parse(JSON.stringify({m:career.medals||{},t:career.tokens||{}}))};
   if(state.mode==='track'){buildTrack(TRACKS.find(t=>t.id===state.track)||TRACKS[0]);const {pts,tan,right}=track;
     const grid=[[3.5,-8],[-3.5,-16],[3.5,-24],[-3.5,-32]];
-    const pidx=track.n-6;player.veh.reset(pts[pidx].x+right[pidx].x*grid[0][0],pts[pidx].z+right[pidx].z*grid[0][0],Math.atan2(tan[pidx].x,tan[pidx].z));player.veh.hy=pts[pidx].y;game.idx=game.lastIdx=pidx;
+    const pidx=Math.floor((track.len+grid[0][1])/track.ds);player.veh.reset(pts[pidx].x+right[pidx].x*grid[0][0],pts[pidx].z+right[pidx].z*grid[0][0],Math.atan2(tan[pidx].x,tan[pidx].z));player.veh.hy=pts[pidx].y;game.idx=game.lastIdx=pidx;
     const CH=challenge;game.challenge=CH;const R=CH?{mult:1,name:CH.name,skill:0}:rivalTier(),field=CH?[CARS.find(c=>c.id===CH.car)||CARS[0]]:pickRivals(3);game.rivalMult=R.mult;game.rivalName=R.name;
     for(let k=0;k<field.length;k++){const oc=field[k];const m=buildCar(oc,botPaint(oc),false,!GFX[state.gfx].botModels);world.add(m);const r=new AIRacer(oc,m,grid[k+1][0],CH?CH.skill:0.86+k*0.04+R.skill);r.place(track.len+grid[k+1][1]);ai.push(r);}
   }else if(state.mode==='drag'){const D=dragDef();game.dragD=D.d;applyTheme(D.theme);buildDrag(D);player.veh.reset(3.8,0,0);game.roll=D.roll||0;dragRoll(player.veh,D);const R=rivalTier(),oc=pickRivals(1)[0];game.rivalMult=R.mult;game.rivalName=R.name;const m=buildCar(oc,botPaint(oc),false,!GFX[state.gfx].botModels);world.add(m);const v=new Vehicle(oc);v.reset(-3.8,0,0);v.nosRefill=0;dragRoll(v,D);ai.push({car:oc,mesh:m,veh:v,react:Math.max(.1,.14+Math.random()*.12-Math.max(-.06,R.skill)),et:null,launched:false});
@@ -19104,6 +19111,19 @@ function openRaceMenu(){challenge=null;const c=CARS[state.carIdx];if(!carOwned(c
 $('#go').onclick=openRaceMenu;$('#raceStart').onclick=startRace;$('#raceBack').onclick=()=>{$('#raceMenu').hidden=true;};$('#dmgToggle').onclick=()=>{state.damage=!state.damage;store.set('damage',state.damage);$('#dmgToggle').textContent=state.damage?'Damage on':'Damage off';};$('#dmgToggle').textContent=state.damage?'Damage on':'Damage off';$('#resumeBtn').onclick=togglePause;$('#restartBtn').onclick=()=>{forfeitRace();startRace();};$('#garageBtn').onclick=toGarage;$('#againBtn').onclick=()=>startRace();$('#garageBtn2').onclick=toGarage;
 
 /* ---------- Race logic ---------- */
+/* ---- Contact between two cars (v200): their outlines, not a 3.4 m circle, so cars a door's width apart no longer
+   crash into thin air. The rival is a box at (rx,rz) heading ry; yours is pushed out by the shorter way and loses the
+   speed it closed at. Used on circuits and, new, on the drag strip, where the two cars used to pass through each other. ---- */
+function carBump(v,rx,rz,ry,rvx,rvz,dims){const s=Math.sin(ry),c=Math.cos(ry),dx=v.x-rx,dz=v.z-rz,lon=dx*s+dz*c,lat=dx*c-dz*s,q=v.yaw-ry,ca=Math.abs(Math.cos(q)),sa=Math.abs(Math.sin(q)),[L,W]=v.car.dims;
+  const pl=(dims[0]+L*ca+W*sa)/2-Math.abs(lon),pw=(dims[1]+W*ca+L*sa)/2-Math.abs(lat);if(pl<=0||pw<=0)return false;
+  const side=pw<pl,k=side?(lat<0?-1:1):(lon<0?-1:1),nx=(side?c:s)*k,nz=(side?-s:c)*k,p=side?pw:pl;v.x+=nx*p;v.z+=nz*p;
+  const rel=(v.vx-rvx)*nx+(v.vz-rvz)*nz;if(rel<0){const f=v.fwd,l=v.left,h=Math.abs(nx*f[0]+nz*f[1])*L/2+Math.abs(nx*l[0]+nz*l[1])*W/2;
+    impact(v,player.mesh,new THREE.Vector3(v.x-nx*h,(v.hy||0)+.5,v.z-nz*h),-rel);v.setVel(v.vx-rel*nx*1.1,v.vz-rel*nz*1.1);}
+  return true;}
+/* Your place, from distance covered to the metre. Two cars side by side used to swap places every frame, and each swap
+   paid an overtake; now a place changes hands once a car is a metre clear. */
+function racePlace(g,v){const {n,ds,pts,tan}=track,p=pts[g.idx],t=tan[g.idx],me=g.mine+((v.x-p.x)*t.x+(v.z-p.z)*t.z)/ds,h=1/ds;let pos=1;
+  ai.forEach(r=>{const d=r.lap*n+r.s/ds-me;if(r.ahead==null)r.ahead=d>0;else if(d>h)r.ahead=true;else if(d<-h)r.ahead=false;if(r.ahead)pos++;r.catchUp=-d*ds>90;});return pos;}
 function updateRace(dt){
   const v=player.veh,g=game;g.t+=dt;
   const th=(keys.KeyW||keys.ArrowUp)?1:0,br=(keys.KeyS||keys.ArrowDown)?1:0,st=(keys.KeyA||keys.ArrowLeft?1:0)-(keys.KeyD||keys.ArrowRight?1:0);
@@ -19143,14 +19163,14 @@ function updateRace(dt){
       else if(g.prog>n*.85){g.prog=0;const lt=g.t-g.lapStart;g.lapTimes.push(lt);if(!g.best||lt<g.best){g.best=lt;g.newBest=true;store.set(bestKey(),lt);}checkMedal(track.def,lt);if(g.pos===1)award(lapLedPay(track.def),'lap led');
         g.lap++;g.lapStart=g.t;if(g.lap>g.laps&&!g.done){g.done=true;finishTrack();}}}}
     g.lastIdx=g.idx;
-    ai.forEach(r=>r.step(dt,g.started&&!g.done,v,g.idx));
+    ai.forEach(r=>r.step(dt,g.started,v,g.idx));
     // collisions (soft push)
-    ai.forEach(r=>{const dx=v.x-r.mesh.position.x,dz=v.z-r.mesh.position.z,d=Math.hypot(dx,dz);if(d<3.4&&d>0.01&&Math.abs((v.hy||0)-r.mesh.position.y)<2.5){const nx=dx/d,nz=dz/d,p=(3.4-d);v.x+=nx*p;v.z+=nz*p;const t=track.tan[r.idx];const rel=(v.vx-r.v*t.x)*nx+(v.vz-r.v*t.z)*nz;if(rel<0){const wp=new THREE.Vector3(v.x-nx*1.4,(v.hy||0)+.5,v.z-nz*1.4);impact(v,player.mesh,wp,-rel);v.setVel(v.vx-rel*nx*1.1,v.vz-rel*nz*1.1);}}});
+    ai.forEach(r=>{const q=r.mesh.position,y=r.mesh.rotation.y;if(Math.abs((v.hy||0)-q.y)<2.5)carBump(v,q.x,q.z,y,r.v*Math.sin(y),r.v*Math.cos(y),r.car.dims);});
     /* progress in track points; on the grid, behind the line, you are still on lap zero like the bots */
-    const mine=g.mine=(g.lap-1)*n+g.idx-(!g.crossed&&g.idx>n/2?n:0);let pos=1;ai.forEach(r=>{if(r.lap*n+r.idx>mine)pos++;r.catchUp=(mine-(r.lap*n+r.idx))*track.ds>90;});if(!g.done)g.pos=pos;raceBonuses(g,v,dt);
+    const mine=g.mine=(g.lap-1)*n+g.idx-(g.idx>n/2&&(track.open?!g.crossed:(g.prog||0)<n*.25)?n:0),pos=racePlace(g,v);if(!g.done)g.pos=pos;raceBonuses(g,v,dt);
     if(g.done&&!g.resultShown&&g.t>g.finishT+2.5)showTrackResults();
   }else if(g.mode==='drag'){
-    const r=ai[0];if(g.started&&g.t-g.greenT>r.react){r.veh.throttle=1;r.veh.boost=r.veh.u>7;}r.veh.step(dt);if(g.roll){if(!(g.started&&g.t-g.greenT>r.react))r.veh.setVel(0,g.roll);if(!g.started&&!g.foul)v.setVel(0,g.roll);}r.mesh.position.set(r.veh.x,0,r.veh.z);r.mesh.rotation.y=r.veh.yaw;if(r.mesh.userData.flames)r.mesh.userData.flames.visible=r.veh.boosting;r.mesh.userData.wheels.forEach(w=>w.rotation.x=r.veh.wheelRot);
+    const r=ai[0];if(g.started&&g.t-g.greenT>r.react){r.veh.throttle=1;r.veh.boost=r.veh.u>7;}r.veh.step(dt);if(g.roll){if(!(g.started&&g.t-g.greenT>r.react))r.veh.setVel(0,g.roll);if(!g.started&&!g.foul)v.setVel(0,g.roll);}r.mesh.position.set(r.veh.x,0,r.veh.z);r.mesh.rotation.y=r.veh.yaw;carBump(v,r.veh.x,r.veh.z,r.veh.yaw,r.veh.vx,r.veh.vz,r.car.dims);if(r.mesh.userData.flames)r.mesh.userData.flames.visible=r.veh.boosting;r.mesh.userData.wheels.forEach(w=>w.rotation.x=r.veh.wheelRot);
     if(r.et==null&&r.veh.z>=g.dragD)r.et=g.t-g.greenT;
     if(g.et==null&&v.z>=g.dragD&&g.started){g.et=g.t-g.greenT;g.trap=mph;const b=store.get(bestKey(),null);if(!g.foul&&(!b||g.et<b))store.set(bestKey(),g.et);g.finishT=g.t;}
     if(g.et!=null&&!g.resultShown&&(g.t>g.finishT+2||r.et!=null&&g.t>g.finishT+1))showDragResults();
@@ -19349,7 +19369,46 @@ function drawMap(){if(!track)return;const c=mapCtx,W=340;c.clearRect(0,0,W,W);co
   const v=player.veh;c.beginPath();c.arc(X(v.x),Z(v.z),8,0,7);c.fillStyle='#FF6A13';c.fill();}
 
 /* ---------- Loop ---------- */
-function frame(now){requestAnimationFrame(frame);driveResolution(now-last);let dt=Math.min(0.05,(now-last)/1000);last=now;
+/* ---- Shader warm-up (v200): the first race on a computer used to freeze for up to 18 s, because three.js builds each
+   shader and waits for it before asking for the next. Here the frame is first drawn dry: the shaders it wants are written down and
+   nothing is compiled or drawn. They are then all handed over at once, so the driver builds them side by side while
+   the page stays alive, and the real frame finds them ready. ---- */
+const WARM={busy:false,seen:new Set()};
+function warmList(draw){const gl=renderer.getContext(),pr=renderer.properties,L=[],src=new Map(),at=new Map(),used=new Set(),own=[],put=(k,f)=>{own.push(k);gl[k]=f;},no=()=>{};
+  const known=new Set(renderer.info.programs),get=pr.get,isNew=new Set();pr.get=o=>{used.add(o);return get(o);};
+  const gp=gl.getProgramParameter,use=gl.useProgram;
+  put('shaderSource',(s,t)=>src.set(s,t));put('compileShader',no);put('attachShader',(p,s)=>{const a=at.get(p)||{s:[],b:[]};a.s.push(s);at.set(p,a);});
+  put('bindAttribLocation',(p,i,n)=>{const a=at.get(p)||{s:[],b:[]};a.b.push([i,n]);at.set(p,a);});
+  put('linkProgram',p=>{isNew.add(p);const a=at.get(p);L.push({v:src.get(a.s[0]),f:src.get(a.s[1]),b:a.b});});
+  put('getProgramParameter',(p,k)=>!isNew.has(p)?gp.call(gl,p,k):k===gl.LINK_STATUS?true:0);
+  put('getProgramInfoLog',()=>'');put('getShaderInfoLog',()=>'');put('getShaderParameter',()=>true);
+  ['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced','useProgram','blitFramebuffer','readPixels'].forEach(k=>put(k,no));
+  Object.getOwnPropertyNames(WebGL2RenderingContext.prototype).filter(k=>/^uniform(\d|Matrix)/.test(k)).forEach(k=>put(k,no));
+  try{draw();}finally{own.forEach(k=>delete gl[k]);pr.get=get;
+    const P=renderer.info.programs,bad=new Set(P.filter(p=>!known.has(p)));for(let i=P.length;i--;)if(bad.has(P[i]))P.splice(i,1);
+    used.forEach(o=>{const m=get(o);if(m.programs&&[...m.programs.values()].some(p=>bad.has(p)))pr.remove(o);});
+    isNew.forEach(p=>gl.deleteProgram(p));gl.useProgram(null);renderer.state.reset();renderer.setRenderTarget(null);}
+  return L;}
+const warmKey=o=>o.v+'\u0000'+o.f+'\u0000'+o.b;
+async function warmBuild(L){const gl=renderer.getContext(),done=[];if(!gl.getExtension('KHR_parallel_shader_compile'))return ()=>{};for(const o of L){const key=warmKey(o);if(WARM.seen.has(key))continue;WARM.seen.add(key);
+    const p=gl.createProgram(),mk=(t,s)=>{const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);gl.attachShader(p,h);return h;};const a=mk(gl.VERTEX_SHADER,o.v),b=mk(gl.FRAGMENT_SHADER,o.f);o.b.forEach(([i,n])=>gl.bindAttribLocation(p,i,n));gl.linkProgram(p);done.push([p,a,b]);}
+  gl.flush();const t0=performance.now();while(performance.now()-t0<30000&&done.some(d=>!gl.getProgramParameter(d[0],0x91B1)))await new Promise(r=>setTimeout(r,40));
+  return ()=>done.forEach(d=>{gl.deleteShader(d[1]);gl.deleteShader(d[2]);gl.deleteProgram(d[0]);});}
+/* The race waits behind the loading screen until its shaders are ready, so the countdown never starts on a frozen page.
+   Once they are known (a second race, or a computer that has them stored) this takes a few frames. */
+function warmDraw(){updateRace(.001);if(state.post&&composer)composer.render();else renderer.render(scene,camera);}
+const warmAt=()=>player.mesh?player.mesh.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,1.6,0)):camera.position.clone();
+async function warmRace(){const g=game;if(WARM.busy||!g)return;WARM.busy=true;const box=$('#loading'),msg=$('#loadMsg'),was=msg.textContent,free=[],nap=t=>new Promise(r=>setTimeout(r,t));
+  try{for(let k=0;k<5&&game===g;k++){const L=warmList(()=>{for(let i=0;i<4;i++)warmDraw();if(cineOn())hdCapture(warmAt());warmDraw();}).filter(o=>!WARM.seen.has(warmKey(o)));if(!L.length)break;
+      if(box.hidden){msg.textContent='Preparing the track';box.hidden=false;await nap(30);}
+      free.push(await warmBuild(L));}
+    if(cineOn()&&game===g){hdCapture(warmAt());HDE.wait=0;}   // the surroundings, photographed for the reflections with other shaders, used to follow .25 s into the race
+    /* then real frames, until five in a row are quick: the driver finishes some of its work only at the first draw */
+    const gl=renderer.getContext(),px=new Uint8Array(4);for(let i=0,ok=0;i<60&&ok<5&&game===g&&!box.hidden;i++){const t=performance.now();warmDraw();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);ok=performance.now()-t<250?ok+1:0;await nap(10);}
+  }catch(e){console.error('warm-up',e);}
+  finally{free.forEach(f=>f());box.hidden=true;msg.textContent=was;WARM.busy=false;last=performance.now();}}
+{const sr=startRace;startRace=function(){const g=game,r=sr.apply(this,arguments);if(state.screen==='race'&&game&&game!==g)warmRace();return r;};}
+function frame(now){requestAnimationFrame(frame);if(WARM.busy){last=now;return;}driveResolution(now-last);let dt=Math.min(0.05,(now-last)/1000);last=now;
   if(state.screen!=='race')streaks.visible=false;
   if(state.screen==='garage'){garageView(dt);if(garageTick)garageTick(dt);}
   else if(state.screen==='race'){updateRace(dt);}

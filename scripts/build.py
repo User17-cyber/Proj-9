@@ -1,15 +1,43 @@
 """Build santagata-gp.html: v145 base, the old Neon Arcade code cut out, the src modules spliced in after the INT_PLANS registration line."""
-import pathlib,re
+import json,pathlib,re
 root=pathlib.Path(__file__).resolve().parent.parent
+pkg=json.loads((root/"desktop"/"package.json").read_text())
+major,minor=(int(x) for x in pkg["version"].split(".")[:2])
+version_tag=f"v{major*100+minor}"
 s=(root/'santagata-gp.v145.html').read_text()
 a=s.index('/* =====================================================================\n   NEON ARCADE: a synthwave games hall.')
 b=s.index('/* =====================================================================\n   TUSCAN CANTINA:')
 s=s[:a]+s[b:]
-# the finishing place is fixed as you cross the line: the rivals stop there, and driving past one in the cool-down lap used to turn 2nd into 1st (and pay the wager)
-fix='raceBonuses(g,v,dt);'
-old='r.catchUp=(mine-(r.lap*n+r.idx))*track.ds>90;});g.pos=pos;'+fix
+# v200, racing (src/race_fix.js holds the two functions). Grid slots are metres behind the line, not track points: six
+# points were 6 m on a short circuit and 41 m on a long one, so on some you started inside a rival. The rivals drive on
+# when you finish instead of stopping dead (your place is fixed as you cross the line). Rolling back over the line no longer counts as a lap in hand.
+for old,new in [("const pidx=track.n-6;","const pidx=Math.floor((track.len+grid[0][1])/track.ds);"),
+    ("ai.forEach(r=>r.step(dt,g.started&&!g.done,v,g.idx));","ai.forEach(r=>r.step(dt,g.started,v,g.idx));"),
+    ("-(!g.crossed&&g.idx>n/2?n:0);let pos=1;ai.forEach(r=>{if(r.lap*n+r.idx>mine)pos++;r.catchUp=(mine-(r.lap*n+r.idx))*track.ds>90;});g.pos=pos;","-(g.idx>n/2&&(track.open?!g.crossed:(g.prog||0)<n*.25)?n:0),pos=racePlace(g,v);if(!g.done)g.pos=pos;")]:
+    assert s.count(old)==1,old[:60]
+    s=s.replace(old,new)
+a=s.index("ai.forEach(r=>{const dx=v.x-r.mesh.position.x,dz=v.z-r.mesh.position.z,d=Math.hypot(dx,dz);if(d<3.4");b=s.index('/* progress in track points;',a)
+s=s[:a]+"ai.forEach(r=>{const q=r.mesh.position,y=r.mesh.rotation.y;if(Math.abs((v.hy||0)-q.y)<2.5)carBump(v,q.x,q.z,y,r.v*Math.sin(y),r.v*Math.cos(y),r.car.dims);});\n    "+s[b:]
+old="r.mesh.position.set(r.veh.x,0,r.veh.z);r.mesh.rotation.y=r.veh.yaw;"
 assert s.count(old)==1
-s=s.replace(old,'r.catchUp=(mine-(r.lap*n+r.idx))*track.ds>90;});if(!g.done)g.pos=pos;'+fix)
+s=s.replace(old,old+"carBump(v,r.veh.x,r.veh.z,r.veh.yaw,r.veh.vx,r.veh.vz,r.car.dims);")
+old='/* ---------- Race logic ---------- */\n'
+assert s.count(old)==1
+s=s.replace(old,old+(root/'src'/'race_fix.js').read_text())
+# the Murcielago SV's body was built facing its own tail lamps, on wheels that face the right way (the wide pair at the back):
+# turn the body only, trade the axles' places to stay under the arches, and trade the lamp colours, which were split front from rear
+old="const MODEL_FLIP={gemera:true};"
+assert s.count(old)==1
+s=s.replace(old,"const MODEL_FLIP={gemera:true,murcisv:'body'};")
+# models without texture coordinates (uo:-1, scripts/cars/slim.mjs) don't carry a block of zeros for them
+old="U=new Int16Array(B,base+p.uo,n*2)"
+assert s.count(old)==1
+s=s.replace(old,"U=p.uo<0?new Int16Array(n*2):new Int16Array(B,base+p.uo,n*2)")
+old="if(MODEL_FLIP[id]){h.parts.forEach("
+assert s.count(old)==1
+s=s.replace(old,"""if(MODEL_FLIP[id]==='body'){const K={clearglass:'redglass',redglass:'clearglass',light:'red',red:'light'},P=h.pivots,o={FL:'RR',FR:'RL',RL:'FR',RR:'FL'},np={};
+    h.parts.forEach(p=>{if(p.group!=='body')return;p.geo.rotateY(Math.PI);p.key=K[p.key]||p.key;});for(const k in P){const q=P[o[k]];np[k]=[-q[0],P[k][1],-q[2]];}h.pivots=np;
+  }else if(MODEL_FLIP[id]){h.parts.forEach(""")
 # tyre stacks: thousands of tyres, each drawn into every shadow map, so they carry fewer faces
 # the road's painted stones, now faint: the scanned asphalt brings real ones
 for a,b in [("*38|0},.5)`;\n      else if(r<0.15)","*38|0},.12)`;\n      else if(r<0.15)"),("${108+Math.random()*48|0},.55)`","${108+Math.random()*48|0},.13)`"),("${54+Math.random()*38|0},.5)`","${54+Math.random()*38|0},.13)`"),("`rgba(${v},${v},${v},.55)`;g.fillRect(x,y,sz*size/512*1.5","`rgba(${v},${v},${v},.12)`;g.fillRect(x,y,sz*size/512*1.5")]:
@@ -17,6 +45,10 @@ for a,b in [("*38|0},.5)`;\n      else if(r<0.15)","*38|0},.12)`;\n      else if
 old='new THREE.TorusGeometry(.31,.13,6,12)'
 assert s.count(old)==1
 s=s.replace(old,'new THREE.TorusGeometry(.31,.13,5,9)')
+# v200: shaders for a race are built together behind the loading screen (src/warm.js), not one by one on a frozen page
+old="function frame(now){requestAnimationFrame(frame);driveResolution(now-last);"
+assert s.count(old)==1
+s=s.replace(old,(root/'src'/'warm.js').read_text()+"function frame(now){requestAnimationFrame(frame);if(WARM.busy){last=now;return;}driveResolution(now-last);")
 # old props at the houses that a photoscan stands in for (rx_scan.js)
 for a,b in [("[[6.6,2.6,0x1e4f8a],[5.9,3.3,0xd8781e]].forEach(([x,z,c])=>gCyl(.32,.32,.9,M({color:c,roughness:.5,metalness:.5}),x,.45,z));","[[6.6,2.6,0x1e4f8a],[5.9,3.3,0xd8781e]].forEach(([x,z,c],i)=>rxStead([gCyl(.32,.32,.9,M({color:c,roughness:.5,metalness:.5}),x,.45,z)],i?'barrel_01':'barrel_03',{x,z,ry:2-i}));"),
   ("t.position.set(-6.5,.16+i*.3,3.2);world.add(t);}","t.position.set(-6.5,.16+i*.3,3.2);world.add(t);rxStead([t],'old_tyre',{x:-6.5,y:i*.215,z:3.2,ry:i,s:1.15});}"),
@@ -279,5 +311,7 @@ s=re.sub(r'letter-spacing:\.\d+em','letter-spacing:0',s)
 for old,new in [("g.fillStyle='#ff6a13';g.fill();g.strokeStyle='#fff'","g.fillStyle=UI.liv;g.fill();g.strokeStyle='#fff'"),("Use the save file below instead","Use the save file instead")]:
     assert s.count(old)==1,old[:60]
     s=s.replace(old,new)
+assert s.count('__SGP_VERSION__')==1
+s=s.replace('__SGP_VERSION__',version_tag)
 (root/'santagata-gp.html').write_text(s)
 print(len(s))

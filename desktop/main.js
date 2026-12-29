@@ -7,6 +7,8 @@ const path = require('path');
 const GAME = path.join(__dirname, 'game', 'index.html');
 const BG = '#0B0D12';
 const T0 = Date.now();
+const [versionMajor, versionMinor] = app.getVersion().split('.').map(Number);
+const BUILD_VERSION = `v${versionMajor * 100 + versionMinor}`;
 const isMac = process.platform === 'darwin';
 
 // one copy at a time, so two windows never write the same save
@@ -21,6 +23,10 @@ function createSplash() {
     webPreferences: { sandbox: true, contextIsolation: true },
   });
   splash.loadFile(path.join(__dirname, 'splash.html'));
+  splash.webContents.once('dom-ready', () => {
+    const label = splash && splash.webContents;
+    if (label) label.executeJavaScript(`document.getElementById('buildVersion').textContent = ${JSON.stringify(BUILD_VERSION)}`).catch(() => {});
+  });
   splash.once('ready-to-show', () => splash && splash.show());
   splash.on('closed', () => { splash = null; });
 }
