@@ -8,7 +8,7 @@
    Loaded after the cars; until then, and on Low, the drawn shapes stand in.
    ===================================================================== */
 const RXP={ready:false,busy:false,done:new Set(),src:{},geo:new Map(),wait:[],free:null};
-const RXP_FILES=['surfaces','nature','street','garage'].map(k=>({surfaces:'models/scan_surfaces.js',nature:'models/scan_nature.js',street:'models/scan_street.js',garage:'models/scan_garage.js'})[k]);
+const RXP_FILES=['cars','surfaces','nature','street','garage'].map(k=>({cars:'models/scan_cars.js',surfaces:'models/scan_surfaces.js',nature:'models/scan_nature.js',street:'models/scan_street.js',garage:'models/scan_garage.js'})[k]);
 const rxImg=b=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error('scan image'));i.src='data:image/jpeg;base64,'+b;});
 const rxPx=(i,n)=>{const c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d');g.drawImage(i,0,0,n,n);return g.getImageData(0,0,n,n).data;};
 
@@ -91,7 +91,8 @@ function rxDress(open){rxTry(()=>rxSwap(world));if(!track)return;rxTry(()=>{let 
 {const bd=buildDrag;buildDrag=function(){const r=bd.apply(this,arguments);RXP.free=null;rxTry(()=>rxSwap(world));return r;};}
 {const bi=buildInfinite;buildInfinite=function(){const r=bi.apply(this,arguments);if(state.mode!=='free')rxTry(()=>rxSwap(world));return r;};}
 /* Low leaves the world as it was, but what's been bought for the garage still has to show */
-async function rxLoadScans(){if(RXP.busy)return;RXP.busy=true;try{for(const f of RXP_FILES){const surf=f===RXP_FILES[0];if(RXP.done.has(f)||surf&&(state.gfx==='low'||!RX.gl2))continue;await loadScript(f,180000);const G=window.SGP_SCANS||{};
+async function rxLoadScans(){if(RXP.busy)return;RXP.busy=true;try{for(const f of RXP_FILES){const surf=f===RXP_FILES[0]||f===RXP_FILES[1];if(RXP.done.has(f)||surf&&(state.gfx==='low'||!RX.gl2))continue;await loadScript(f,180000);const G=window.SGP_SCANS||{};
+      if(G.cars){await rxCarScans(G.cars);delete G.cars;}
       if(G.surfaces){for(const k in G.surfaces){await rxScanSurface(k,G.surfaces[k]);await new Promise(r=>setTimeout(r,4));}delete G.surfaces;}
       for(const k of ['nature','street','garage'])if(G[k]){for(const id in G[k]){await rxProp(id,G[k][id]);await new Promise(r=>setTimeout(r,2));}delete G[k];}RXP.done.add(f);}
     RXP.ready=true;RXP.wait.splice(0).forEach(a=>rxInto(...a));}catch(e){console.warn('scans',e);}RXP.busy=false;}

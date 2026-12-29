@@ -51,7 +51,7 @@ function createMain() {
   });
 
   // the desktop edition carries its name on the window and the cover, so the in-game wordmark goes
-  main.webContents.on('dom-ready', () => main && main.webContents.insertCSS('#garage header .wordmark, #loading .wordmark { visibility: hidden !important; }'));
+  main.webContents.on('dom-ready', () => main && main.webContents.insertCSS('#garage header .wordmark { display: none !important; } #loading .wordmark { visibility: hidden !important; }'));
 
   // Show the game as soon as its garage is open. The page's load event waits for every car model (about
   // 160 MB of scripts), which the game loads in the background once the first car is in; waiting for it kept
@@ -81,7 +81,7 @@ function createMain() {
   if (process.env.SGP_SNAPSHOT) main.webContents.once('did-finish-load', () => setTimeout(async () => {
     const img = await main.webContents.capturePage();
     require('fs').writeFileSync(process.env.SGP_SNAPSHOT, img.toPNG());
-    const info = await main.webContents.executeJavaScript('JSON.stringify({title: document.title, cars: typeof CARS === "object" ? CARS.length : null, gl: !!document.createElement("canvas").getContext("webgl2"), wordmark: getComputedStyle(document.querySelector("#garage header .wordmark")).visibility, zfix: typeof zfixRoom === "function" ? zfixPairs(zfixFaces(world, player && player.mesh), .002).length : "missing"})');
+    const info = await main.webContents.executeJavaScript('JSON.stringify({title: document.title, cars: typeof CARS === "object" ? CARS.length : null, gl: !!document.createElement("canvas").getContext("webgl2"), wordmark: getComputedStyle(document.querySelector("#garage header .wordmark")).display, zfix: typeof zfixRoom === "function" ? zfixPairs(zfixFaces(world, player && player.mesh), .002).length : "missing"})');
     console.log('SGP_SNAPSHOT', info); app.quit();
   }, +(process.env.SGP_SNAPSHOT_DELAY || 8000)));
   // test hook: SGP_TRACE=1 logs how long each stage of startup takes, then quits once the garage is open

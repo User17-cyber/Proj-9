@@ -23,6 +23,10 @@ for a,b in [("[[6.6,2.6,0x1e4f8a],[5.9,3.3,0xd8781e]].forEach(([x,z,c])=>gCyl(.3
   ("[[0,0],[.3,.25]].forEach(([a,b],i)=>gBox(.55,.45,.55,M({color:0xa88a5a,roughness:.9}),6.05+a,.38+i*.45,5.1+b));","[[0,0],[.3,.25]].forEach(([a,b],i)=>rxStead([gBox(.55,.45,.55,M({color:0xa88a5a,roughness:.9}),6.05+a,.38+i*.45,5.1+b)],'cardboard_box_01',{x:5.93+i*.55,y:.155,z:5.05+b,ry:i*.35}));"),
   ("r.rotation.x=PI/2;r.position.y=y;g.add(r);});};\n  for(let k=0;k<7;k++){const z=-7.8+k*.95;barrel(","r.rotation.x=PI/2;r.position.y=y;g.add(r);});rxStead(g.children.slice(),'wine_barrel_01',{y:-.52,s:1.19,ry:x*9+z*7},g);};\n  for(let k=0;k<7;k++){const z=-7.8+k*.95;barrel(")]:
     assert s.count(a)==1,(s.count(a),a[:60]);s=s.replace(a,b)
+# the loft stands on a city street now, not a crag
+old="blurb:'Brick with steel factory windows, a painted sign, a water tower on the roof, the hill it stands on above the city.'"
+assert s.count(old)==1
+s=s.replace(old,"blurb:'Brick with arched steel factory windows, a painted sign and a water tower on the roof, down by the harbor.'")
 # the newer cars: their model files, and their entries after the v128 supercars
 old="gemera:'models/gemera.js'};"
 assert s.count(old)==1
@@ -267,7 +271,13 @@ assert s.count(old)==1
 s=s.replace(old,"loadModels().then(()=>{window.sgpOpen=true;refreshMoney();")
 mark='Object.keys(INT_PLANS).forEach(b=>intRegister(b,INT_PLANS[b]));\n'
 assert s.count(mark)==1
-mods=''.join((root/'src'/f).read_text().rstrip('\n')+'\n' for f in ['estates.js','azur.js','azur_rear.js','azur_luxe.js','carport_plus.js','hangar.js','contracts.js','int_themes.js','estates_tail.js','rocket.js','slots.js','rivals.js','variants.js','autoreg_scenes.js','autoreg_fx.js','autoreg.js','metro.js','open_core.js','open_props.js','open_tracks.js','fr_play.js','hd_cars.js','hd_env.js','hd_post.js','hd_world.js','car_lights.js','zfix.js','ext_more.js','props_ui.js','instancing.js','rx_light.js','rx_surface.js','rx_paint.js','rx_scan.js'])
+mods=''.join((root/'src'/f).read_text().rstrip('\n')+'\n' for f in ['estates.js','azur.js','azur_rear.js','azur_luxe.js','carport_plus.js','hangar.js','contracts.js','int_themes.js','estates_tail.js','rocket.js','slots.js','rivals.js','variants.js','autoreg_scenes.js','autoreg_fx.js','autoreg.js','metro.js','open_core.js','open_props.js','open_tracks.js','fr_play.js','hd_cars.js','hd_env.js','hd_post.js','hd_world.js','car_lights.js','zfix.js','ext_more.js','props_ui.js','instancing.js','rx_light.js','rx_surface.js','rx_paint.js','rx_scan.js','rx_cars.js','ui_theme.js','ui_garage.js','ui_garage_dom.js','ui_race.js','ui_race_css.js','rh_core.js','rh_scene.js','rh_water.js','rh_green.js','rh_furniture.js','rh_build.js','rh_place.js'])
 s=s.replace(mark,mark+mods+"TRACKS.forEach(t=>{if(!t.km)try{t.km=trackGeom(t).len/1000;}catch(e){}});renderTracks();\n")
+# v198: the menus speak in sentence case and upright type, and the accent follows the car's paint (src/ui_*.js)
+s=s.replace('text-transform:uppercase','text-transform:none').replace('font-style:italic','font-style:normal').replace('rgba(255,106,19,','rgba(var(--acc),').replace('#120800','var(--ink)')
+s=re.sub(r'letter-spacing:\.\d+em','letter-spacing:0',s)
+for old,new in [("g.fillStyle='#ff6a13';g.fill();g.strokeStyle='#fff'","g.fillStyle=UI.liv;g.fill();g.strokeStyle='#fff'"),("Use the save file below instead","Use the save file instead")]:
+    assert s.count(old)==1,old[:60]
+    s=s.replace(old,new)
 (root/'santagata-gp.html').write_text(s)
 print(len(s))

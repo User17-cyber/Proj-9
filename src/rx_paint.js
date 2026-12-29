@@ -7,8 +7,8 @@
    - The live cube round your car now holds light past white, runs on High,
      and the rivals on track have a smaller one of their own.
    ===================================================================== */
-const RX_FLAKE={satin:.03,metallic:.17,pearl:.1,diamond:.24,chameleon:.14,chrome:0,liquid:0};
-function hdFlakes(m,amt){if(!RX.gl2||m.onBeforeCompile.rxFlake)return m;amt=amt==null?.09:amt;if(!amt)return m;const prev=m.onBeforeCompile,has=prev!==THREE.Material.prototype.onBeforeCompile,pk=has?m.customProgramCacheKey.bind(m):null,U={value:amt};
+const RX_FLAKE={gloss:.022,satin:.02,metallic:.12,pearl:.07,diamond:.24,chameleon:.14,chrome:0,liquid:0};
+function hdFlakes(m,amt){if(!RX.gl2||m.onBeforeCompile.rxFlake)return m;amt=amt==null?.022:amt;if(!amt)return m;const prev=m.onBeforeCompile,has=prev!==THREE.Material.prototype.onBeforeCompile,pk=has?m.customProgramCacheKey.bind(m):null,U={value:amt};
   const f=(sh,r)=>{if(has)prev.call(m,sh,r);sh.uniforms.rxFl=U;
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vRxF;').replace('#include <begin_vertex>','#include <begin_vertex>\nvRxF=position;');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
