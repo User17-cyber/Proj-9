@@ -2,7 +2,7 @@
    shader and waits for it before asking for the next. Here the frame is first drawn dry: the shaders it wants are written down and
    nothing is compiled or drawn. They are then all handed over at once, so the driver builds them side by side while
    the page stays alive, and the real frame finds them ready. ---- */
-const WARM={busy:false,seen:new Set()};
+const WARM={busy:false,all:false,seen:new Set()};
 function warmList(draw){const gl=renderer.getContext(),pr=renderer.properties,L=[],src=new Map(),at=new Map(),used=new Set(),own=[],put=(k,f)=>{own.push(k);gl[k]=f;},no=()=>{};
   const known=new Set(renderer.info.programs),get=pr.get,isNew=new Set();pr.get=o=>{used.add(o);return get(o);};
   const gp=gl.getProgramParameter,use=gl.useProgram;
@@ -16,6 +16,9 @@ function warmList(draw){const gl=renderer.getContext(),pr=renderer.properties,L=
   try{draw();}finally{own.forEach(k=>delete gl[k]);pr.get=get;
     const P=renderer.info.programs,bad=new Set(P.filter(p=>!known.has(p)));for(let i=P.length;i--;)if(bad.has(P[i]))P.splice(i,1);
     used.forEach(o=>{const m=get(o);if(m.programs&&[...m.programs.values()].some(p=>bad.has(p)))pr.remove(o);});
+    /* the dry frames filled three's record of each uniform without sending anything: forget it, so the next real frame sends every
+       value. Until v201 shaders kept from an earlier scene held its values: every later circuit had the first one's sky */
+    const forget=c=>c.seq.forEach(u=>{if(u.seq)forget(u);else u.cache=[];});P.forEach(p=>forget(p.getUniforms()));
     isNew.forEach(p=>gl.deleteProgram(p));gl.useProgram(null);renderer.state.reset();renderer.setRenderTarget(null);}
   return L;}
 const warmKey=o=>o.v+'\u0000'+o.f+'\u0000'+o.b;
@@ -25,15 +28,27 @@ async function warmBuild(L){const gl=renderer.getContext(),done=[];if(!gl.getExt
   return ()=>done.forEach(d=>{gl.deleteShader(d[1]);gl.deleteShader(d[2]);gl.deleteProgram(d[0]);});}
 /* The race waits behind the loading screen until its shaders are ready, so the countdown never starts on a frozen page.
    Once they are known (a second race, or a computer that has them stored) this takes a few frames. */
-function warmDraw(){updateRace(.001);if(state.post&&composer)composer.render();else renderer.render(scene,camera);}
+/* v202: it only saw what the camera saw, so a rival's far side, the nitrous flames and the speed streaks were built mid-race, 50 to
+   110 ms each. While WARM.all is set, nothing is culled and those are shown. */
+function warmDraw(){const cut=[],shown=[],show=o=>{if(o&&!o.visible){o.visible=true;shown.push(o);}};
+  if(WARM.all)scene.traverse(o=>{if(o.frustumCulled){o.frustumCulled=false;cut.push(o);}});
+  try{updateRace(.001);if(WARM.all){show(streaks);[player.mesh,...ai.map(a=>a.mesh)].forEach(m=>m&&show(m.userData.flames));}
+    if(state.post&&composer)composer.render();else renderer.render(scene,camera);}
+  finally{cut.forEach(o=>o.frustumCulled=true);shown.forEach(o=>o.visible=false);}}
 const warmAt=()=>player.mesh?player.mesh.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,1.6,0)):camera.position.clone();
-async function warmRace(){const g=game;if(WARM.busy||!g)return;WARM.busy=true;const box=$('#loading'),msg=$('#loadMsg'),was=msg.textContent,free=[],nap=t=>new Promise(r=>setTimeout(r,t));
-  try{for(let k=0;k<5&&game===g;k++){const L=warmList(()=>{for(let i=0;i<4;i++)warmDraw();if(cineOn())hdCapture(warmAt());warmDraw();}).filter(o=>!WARM.seen.has(warmKey(o)));if(!L.length)break;
-      if(box.hidden){msg.textContent='Preparing the track';box.hidden=false;await nap(30);}
+async function warmScene(alive,draw,at,text,quick=5){if(WARM.busy)return;WARM.busy=true;const box=$('#loading'),msg=$('#loadMsg'),was=msg.textContent,free=[],nap=t=>new Promise(r=>setTimeout(r,t));
+  try{for(let k=0;k<5&&alive();k++){WARM.all=true;const L=warmList(()=>{for(let i=0;i<4;i++)draw();if(cineOn())hdCapture(at());draw();}).filter(o=>!WARM.seen.has(warmKey(o)));if(!L.length)break;
+      if(box.hidden){msg.textContent=text;box.hidden=false;await nap(30);}
       free.push(await warmBuild(L));}
-    if(cineOn()&&game===g){hdCapture(warmAt());HDE.wait=0;}   // the surroundings, photographed for the reflections with other shaders, used to follow .25 s into the race
-    /* then real frames, until five in a row are quick: the driver finishes some of its work only at the first draw */
-    const gl=renderer.getContext(),px=new Uint8Array(4);for(let i=0,ok=0;i<60&&ok<5&&game===g&&!box.hidden;i++){const t=performance.now();warmDraw();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);ok=performance.now()-t<250?ok+1:0;await nap(10);}
+    if(cineOn()&&alive()){hdCapture(at());HDE.wait=0;}   // the surroundings, photographed for the reflections with other shaders, used to follow .25 s into the race
+    /* then real frames, until a few in a row are quick: the driver finishes some of its work only at the first draw */
+    const gl=renderer.getContext(),px=new Uint8Array(4);for(let i=0,ok=0;i<60&&ok<quick&&alive()&&!box.hidden;i++){const t=performance.now();WARM.all=i===0;draw();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);ok=performance.now()-t<250?ok+1:0;await nap(10);}
   }catch(e){console.error('warm-up',e);}
-  finally{free.forEach(f=>f());box.hidden=true;msg.textContent=was;WARM.busy=false;last=performance.now();}}
+  finally{WARM.all=false;free.forEach(f=>f());box.hidden=true;msg.textContent=was;WARM.busy=false;last=performance.now();}}
+function warmRace(){const g=game;if(g)return warmScene(()=>game===g,warmDraw,warmAt,'Preparing the track');}
+/* The first garage had the same trouble (v201): 76 shaders one by one, 37 s on a frozen page the first time a computer ran the game.
+   Keys wait until it is open, as clicks do under the loading screen. */
+function warmGarageDraw(){garageView(.001);if(garageTick)garageTick(.001);sky.material.uniforms.lin.value=(state.post&&composer)?1:0;sky.position.copy(camera.position);if(state.post&&composer)composer.render();else renderer.render(scene,camera);}
+async function warmGarage(){const hold=e=>{e.stopPropagation();e.preventDefault();};addEventListener('keydown',hold,true);
+  try{hdFloorSetup();await warmScene(()=>state.screen==='garage',warmGarageDraw,()=>new THREE.Vector3(0,1.3,0),'Preparing the garage',2);}finally{removeEventListener('keydown',hold,true);}}
 {const sr=startRace;startRace=function(){const g=game,r=sr.apply(this,arguments);if(state.screen==='race'&&game&&game!==g)warmRace();return r;};}

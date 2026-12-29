@@ -343,7 +343,7 @@ kbd{font-family:var(--display);font-weight:700;font-size:12px;letter-spacing:0;b
 #loading{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:10}
 #loading[hidden]{display:none!important}
 #loading .wordmark{font-size:22px}
-#loading .version{font-family:var(--body);font-size:11px;font-weight:500;letter-spacing:0;color:var(--muted);opacity:.82}
+#loading .version{font-family:var(--body);font-size:16px;font-weight:600;letter-spacing:0;color:var(--text,#f2f2f0)}
 @media (max-width:1240px){
   #garage main,#garage footer{grid-template-columns:230px 1fr 260px;gap:18px}
   .dbtn{font-size:15px;padding:10px 14px}
@@ -382,7 +382,7 @@ kbd{font-family:var(--display);font-weight:700;font-size:12px;letter-spacing:0;b
 </style>
 
 <canvas id="c"></canvas>
-<div id="loading"><div style="display:grid;gap:14px;justify-items:center"><div class="wordmark">Sant'Agata <b>GP</b></div><div class="label" id="loadMsg">Loading cars</div><div class="version" id="loadVersion">v200</div></div></div>
+<div id="loading"><div style="display:grid;gap:14px;justify-items:center"><div class="wordmark">Sant'Agata <b>GP</b></div><div class="label" id="loadMsg">Loading cars</div><div class="version" id="loadVersion">v202</div></div></div>
 
 <div id="garage" class="overlay">
   <header>
@@ -1812,8 +1812,8 @@ function ribbon(pts,rights,halfW,offset,mat,vRep,closed,y){ // strip mesh along 
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
   const m=new THREE.Mesh(g,mat);m.receiveShadow=true;return m;
 }
-function wallRibbon(pts,rights,offset,h,closed){const n=pts.length,pos=[],uv=[],idx=[];let d=0;
-  for(let i=0;i<n;i++){const p=pts[i],r=rights[i];if(i)d+=p.distanceTo(pts[i-1]);pos.push(p.x+r.x*offset,p.y,p.z+r.z*offset,p.x+r.x*offset,p.y+h,p.z+r.z*offset);uv.push(d/64,0,d/64,1);}
+function wallRibbon(pts,rights,offset,h,closed){const n=pts.length,pos=[],uv=[],idx=[],t0=pts[1].clone().sub(pts[0]),f=offset*(t0.x*rights[0].z-t0.z*rights[0].x)>0?-1:1;let d=0;
+  for(let i=0;i<n;i++){const p=pts[i],r=rights[i];if(i)d+=p.distanceTo(pts[i-1]);pos.push(p.x+r.x*offset,p.y,p.z+r.z*offset,p.x+r.x*offset,p.y+h,p.z+r.z*offset);uv.push(f*d/64,0,f*d/64,1);}
   const segs=closed?n:n-1;for(let i=0;i<segs;i++){const a=i*2,b=((i+1)%n)*2;idx.push(a,b,a+1,a+1,b,b+1);}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();const m=new THREE.Mesh(g,wallMat);m.receiveShadow=true;return m;}
 function walls(pts,rights,off,closed){const grp=new THREE.Group();[-off,off].forEach(o=>{grp.add(wallRibbon(pts,rights,o,1.0,closed));grp.add(ribbon(pts,rights,.18,o,new THREE.MeshStandardMaterial({color:0x9a988f,roughness:.8}),4,closed,1.0));});world.add(grp);return grp;}
@@ -2927,14 +2927,17 @@ class AIRacer{
     let pass=null,capV=Infinity,best=Infinity;const cars=[];if(pv)cars.push({idx:pidx,lat:lateralOffset(pv.x,pv.z,pidx),v:pv.speed});
     ai.forEach(o=>{if(o!==this&&o.idx!=null&&o.lane!=null)cars.push({idx:o.idx,lat:o.lane,v:o.v});});
     cars.forEach(o=>{let gap=((o.idx-i)%n+n)%n*ds;if(gap>len/2)gap-=len;o.gap=gap;});
-    cars.forEach(o=>{const range=clamp((this.v-o.v)*1.8+14,16,90);if(o.gap<1||o.gap>range)return;
+    cars.forEach(o=>{const ov=Math.max(0,o.v),B=.8*aiBrake(c,this.v,this.f),range=o.range=Math.max(clamp((this.v-o.v)*1.8+14,16,90),Math.min(180,(this.v*this.v-ov*ov)/(2*B)+14));if(o.gap<1||o.gap>range)return;
       if(o.gap<6.5&&Math.abs(o.lat-this.lane)<2.4)capV=Math.min(capV,o.v*.99);
-      const myLat=L.off[o.idx]+this.avo;if(Math.abs(o.lat-myLat)>2.7||o.gap>best)return;best=o.gap;
+      const myLat=clamp(L.off[o.idx]+this.avo,-AI_EDGE-1,AI_EDGE+1);if(Math.abs(o.lat-myLat)<2.4)capV=Math.min(capV,Math.sqrt(ov*ov+2*B*Math.max(0,o.gap-6.5)));if(Math.abs(o.lat-myLat)>2.7||o.gap>best)return;best=o.gap;
       const free=x=>Math.abs(x)<=AI_EDGE+1&&!cars.some(q=>q!==o&&q.gap>-7&&q.gap<o.gap+12&&Math.abs(q.lat-x)<2.6);
       const opts=[o.lat+3.4,o.lat-3.4].filter(free).sort((x,y)=>Math.abs(x-myLat)-Math.abs(y-myLat));
       if(opts.length&&this.v>o.v-5)pass=opts[0]-L.off[o.idx];else{pass=null;capV=Math.min(capV,o.v*.995+Math.max(0,o.gap-6.5)*.5);}});
     if(pass!=null){this.passT=1.2;this.passTo=pass;}else if(this.passT>0)this.passT-=dt;
-    const want=this.passT>0?this.passTo:0;this.avo+=clamp(want-this.avo,-6.5*dt,6.5*dt);
+    const back=o=>o.gap>-7&&(o.gap<2||o.gap<Math.max(14,(this.v-o.v)*1.8+6)&&this.v>o.v-1)&&Math.abs(o.lat-(o.gap<6?line:L.off[o.idx]))<2.7;
+    const want=this.passT>0?this.passTo:this.avo&&cars.some(back)?this.avo:0;{const a0=this.avo,a1=clamp(line+a0+clamp(want-a0,-6.5*dt,6.5*dt),-AI_EDGE-1,AI_EDGE+1)-line;this.avo=a1;
+      cars.forEach(o=>{if(o.gap<-5.5||o.gap>o.range)return;const by=o.gap<6,b=by?line:L.off[o.idx],E=AI_EDGE+1,p0=by?this.lane:clamp(b+a0,-E,E),d0=Math.abs(o.lat-p0),d1=Math.abs(o.lat-clamp(b+a1,-E,E));
+        if(d1<2.4&&d1<d0&&(d0>=2.3||Math.abs(o.gap)<3))this.avo=clamp(p0,-AI_EDGE-1,AI_EDGE+1)-b;});}
     if(capV<target)target=capV;
     /* power: the best gear's force, nitrous when the plan says a long pull is coming */
     const v=this.v,k=Math.min(F.N-1,Math.max(0,v|0)),fk=v-k,pw=F.pw[k]+(F.pw[k+1]-F.pw[k])*fk,cap=F.cap[k]+(F.cap[k+1]-F.cap[k])*fk;
@@ -3055,7 +3058,7 @@ function reloadState(){
   applyGfx(store.get('gfx','high'));refreshMoney();renderTracks();
   {const D=store.get('decor',{});decor.inv=D.inv||{};decor.rooms=D.rooms||{};decor.paid=D.paid||{};decor.fav=D.fav||{};}
   {const L=store.get('life',{});luxe.weather=L.weather||{};luxe.toys=L.toys||{};luxe.ins=L.ins||null;}
-  if(state.screen==='garage'&&$('#loading').hidden){renderCarList();selectCar(state.carIdx);renderDecor();if(!$('#life').hidden)renderLife();tplStipends();}   // before the models finish loading, their own first selectCar picks this up
+  if(state.screen==='garage'&&($('#loading').hidden||WARM.busy)){renderCarList();selectCar(state.carIdx);renderDecor();if(!$('#life').hidden)renderLife();tplStipends();}   // before the models finish loading, their own first selectCar picks this up
 }
 /* While the game is open, a newer save written from another window or device (the
    desktop app and a browser tab, say) is taken in as soon as it lands, so this window
@@ -3809,16 +3812,16 @@ function applyGfx(level){
    it. So instead of turning features off, hold 60 fps by rendering fewer pixels only
    when needed: drop fast when frames slip, creep back up when there is headroom, and
    wait longer before retrying a level that has already failed. */
-const drs={scale:1,acc:0,n:0,stable:0,cool:0,backoff:3000,on:true};
+const drs={scale:1,acc:0,n:0,worst:0,stable:0,cool:0,backoff:3000,on:true};
 function driveResolution(rawMs){
   const g=GFX[state.gfx];if(!drs.on||!g.minPr)return;
   if(rawMs>250)return;                         // tab was hidden; not a real frame
   if(drs.cool>0){drs.cool-=rawMs;return;}      // let a resize settle before judging it
-  drs.acc+=rawMs;drs.n++;if(drs.n<30)return;
-  const avg=drs.acc/drs.n;drs.acc=0;drs.n=0;
+  drs.acc+=rawMs;drs.n++;drs.worst=Math.max(drs.worst,rawMs);if(drs.n<30&&(drs.n<6||drs.acc-drs.worst<500))return;
+  const avg=(drs.acc-drs.worst)/(drs.n-1);drs.acc=drs.n=drs.worst=0;
   const cap=g.ss?ultraPr():Math.min(devicePixelRatio,g.pr),floor=Math.min(cap,g.minPr);   // Ultra supersamples past the screen's own density
   let next=drs.scale;
-  if(avg>18.5&&drs.scale>floor){next=Math.max(floor,drs.scale*0.86);drs.backoff=Math.min(12000,drs.backoff*2);drs.stable=0;}
+  if(avg>18.5&&drs.scale>floor){next=Math.max(floor,drs.scale*clamp(Math.sqrt(16.7/avg),.6,.86));drs.backoff=Math.min(12000,drs.backoff*2);drs.stable=0;}
   else if(avg<17.4){drs.stable+=avg*30;if(drs.stable>drs.backoff&&drs.scale<cap){next=Math.min(cap,drs.scale*1.1);drs.stable=0;drs.backoff=Math.max(3000,drs.backoff*0.75);}}
   else drs.stable=0;
   if(Math.abs(next-drs.scale)>0.01){drs.scale=next;renderer.setPixelRatio(next);resize();drs.cool=400;}
@@ -3827,19 +3830,19 @@ const player={veh:null,mesh:null};
 let ai=[],game=null,orbitT=0,last=performance.now();
 const keys={};
 addEventListener('keydown',e=>{
-  if(e.target&&e.target.tagName==='INPUT'){if(e.code==='Escape')e.target.blur();return;}
+  if(e.target&&/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)){if(e.code==='Escape')e.target.blur();return;}
   if(state.screen==='garage'&&decPlacing&&(e.code==='KeyQ'||e.code==='KeyE')){decTurn(e.code==='KeyQ'?1:-1,e.shiftKey);return;}   // held down, it keeps turning
   if(e.repeat)return;keys[e.code]=true;audio.init();
   if(state.screen==='garage'){
-    if(e.code==='KeyF'&&!['#raceMenu','#settings','#shop','#career','#licensing'].some(k=>!$(k).hidden)){setFree(!freeCam);return;}
+    if(e.code==='KeyF'&&!['#raceMenu','#settings','#savePanel','#shop','#career','#licensing'].some(k=>!$(k).hidden)){setFree(!freeCam);return;}
     if(freeCam){if(e.code==='Escape'){setFree(false);return;}if(['KeyW','KeyA','KeyS','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','ShiftLeft','ShiftRight','Enter'].includes(e.code)){e.preventDefault();return;}}
     if(lookMode&&['KeyH','Escape','Enter'].includes(e.code)){setLook(false);return;}
     const clear=!document.querySelector('.dialog:not([hidden])')&&$('#shop').hidden;
     if(clear&&e.code==='KeyH'){setLook(true);return;}if(clear&&e.code==='KeyV'){toggleWin();if(lookMode)lookWake();return;}}
-  if(e.code==='Escape'){if(decPlacing){cancelPlace();}else if(!$('#career').hidden){$('#career').hidden=true;}else if(!$('#licensing').hidden){$('#licensing').hidden=true;}else if(!$('#raceMenu').hidden){$('#raceMenu').hidden=true;}else if(!$('#settings').hidden){$('#settings').hidden=true;}else if(!$('#displays').hidden){$('#displays').hidden=true;}else if(!$('#life').hidden){closeLife();}else if(!$('#decor').hidden){closeDecor();}else if(!$('#shop').hidden){$('#shop').hidden=true;}else if(state.screen==='race')togglePause();else if(state.screen==='pause')togglePause();}
+  if(e.code==='Escape'){if(decPlacing){cancelPlace();}else if(!$('#savePanel').hidden){$('#saveClose').onclick();}else if(!$('#career').hidden){$('#career').hidden=true;}else if(!$('#licensing').hidden){$('#licensing').hidden=true;}else if(!$('#raceMenu').hidden){$('#raceMenu').hidden=true;}else if(!$('#settings').hidden){$('#settings').hidden=true;}else if(!$('#displays').hidden){$('#displays').hidden=true;}else if(!$('#life').hidden){closeLife();}else if(!$('#decor').hidden){closeDecor();}else if(!$('#shop').hidden){$('#shop').hidden=true;}else if(state.screen==='race')togglePause();else if(state.screen==='pause')togglePause();}
   if(e.code==='KeyP'&&(state.screen==='race'||state.screen==='pause'))togglePause();else if(e.code==='KeyG'&&state.screen==='pause')toGarage();
   if(state.screen==='race'){if(e.code==='KeyC')state.cam=(state.cam+1)%3;if(e.code==='KeyB')state.post=!state.post;if(e.code==='KeyR')resetCar();if(e.code==='KeyU')toggleUnits();}
-  if(state.screen==='garage'){const free=$('#raceMenu').hidden;if(free&&(e.code==='ArrowDown'||e.code==='KeyS'))selectCar(state.carIdx+1);if(free&&(e.code==='ArrowUp'||e.code==='KeyW'))selectCar(state.carIdx-1);if(e.code==='Enter'){if($('#raceMenu').hidden)openRaceMenu();else startRace();}}
+  if(state.screen==='garage'){const free=$('#raceMenu').hidden;if(free&&(e.code==='ArrowDown'||e.code==='KeyS'))selectCar(state.carIdx+1);if(free&&(e.code==='ArrowUp'||e.code==='KeyW'))selectCar(state.carIdx-1);if(e.code==='Enter'&&!document.querySelector('.dialog:not([hidden]):not(#raceMenu)')){if($('#raceMenu').hidden)openRaceMenu();else startRace();}}
   if(['ArrowUp','ArrowDown','Space','ShiftLeft','ShiftRight'].includes(e.code))e.preventDefault();});
 addEventListener('keyup',e=>{keys[e.code]=false;});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=false;if(state.screen==='race')togglePause();});
@@ -15842,7 +15845,7 @@ function hdEnvTick(dt){if(!cineOn())return;const garage=state.screen==='garage',
   if(!garage&&at.distanceTo(HDE.pos)>800)hdCapture(at);}
 
 /* ---- the live cube: 512 and three faces a frame on Cinematic ---- */
-{const ur=ultraReflect;ultraReflect=function(car,faces){if(cineOn()){ultraCube();if(ULTRA.cube.width!==512)ULTRA.cube.setSize(512,512);faces=2;}else if(ULTRA.cube&&ULTRA.cube.width!==256)ULTRA.cube.setSize(256,256);return ur.call(this,car,faces);};}
+{const ur=ultraReflect;ultraReflect=function(car,faces){if(cineOn()){ultraCube();if(ULTRA.cube.width!==512)ULTRA.cube.setSize(512,512);faces=drs.on&&drs.scale<devicePixelRatio*.9?1:2;}   /* v202: one face a frame while Auto is below the screen's own density */else if(ULTRA.cube&&ULTRA.cube.width!==256)ULTRA.cube.setSize(256,256);return ur.call(this,car,faces);};}
 
 /* ---- glossy garage floors ---- */
 const HDM={on:false,floor:null,h:0,rt:null,vcam:new THREE.PerspectiveCamera(),tm:{value:new THREE.Matrix4()},tex:{value:null},str:{value:.9},
@@ -19214,7 +19217,7 @@ function wallClamp(v,latC,r,tanYaw,limit,dt){ // r = track lateral unit vector, 
   const sp=Math.hypot(v.vx,v.vz),fr=sp>0.1?Math.max(0,1-4.5*dt/sp):1;v.setVel(v.vx*fr,v.vz*fr);
   let d=tanYaw-v.yaw;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;v.yaw+=d*Math.min(1,dt*1.2);v.scrape=true;
   if(state.damage&&sp>3)v.hit(cx>0?'left':'right',dt*0.8);}
-function showWreck(){const g=game,v=player.veh,d=v.dmg;g.resultShown=true;state.screen='results';$('#resTitle').textContent='Wrecked';$('#resTitle').className='';$('#resSub').textContent=`${CARS[state.carIdx].name} is done. Damage is on; turn it off in the garage if you want to survive that.`;
+function showWreck(){forfeitRace();const g=game,v=player.veh,d=v.dmg;g.resultShown=true;state.screen='results';$('#resTitle').textContent='Wrecked';$('#resTitle').className='';$('#resSub').textContent=`${CARS[state.carIdx].name} is done. Damage is on; turn it off in the garage if you want to survive that.`;
   $('#resGrid').className='results';$('#resGrid').innerHTML=`<div><span class="label">Front</span><b class="warn">${Math.round(d.front)}%</b></div><div><span class="label">Rear</span><b class="warn">${Math.round(d.rear)}%</b></div><div><span class="label">Left</span><b class="warn">${Math.round(d.left)}%</b></div><div><span class="label">Right</span><b class="warn">${Math.round(d.right)}%</b></div><div><span class="label">Top speed</span><b>${Math.round(g.top)} mph</b></div>${g.wager?`<div style="grid-column:1/-1"><span class="label">Wager</span><b class="warn">Lost ${fmtMoney(g.wager.stake)}</b></div>`:''}`;$('#results').hidden=false;careerEvent({mode:g.mode,pos:4,won:false,top:g.top});}
 /* Payouts. Circuit money is mostly about where you finished, scaled by how long the
    race was, with the rest coming from driving it well rather than just surviving it. */
@@ -19254,7 +19257,7 @@ function payRow(p){
     `<div style="color:var(--muted);font-size:12px;margin-top:4px">${p.lines.map(([l,v])=>l+(v?' '+(v<0?'−':'+')+fmtMoney(Math.abs(v)):'')).join(' · ')}</div></div>`;
 }
 function finishTrack(){game.finishT=game.t;game.msg='Finish';}
-function showTrackResults(){const g=game;g.resultShown=true;state.screen='results';const total=g.t-3;const ord=['1st','2nd','3rd','4th'][g.pos-1];
+function showTrackResults(){const g=game;g.resultShown=true;state.screen='results';const total=(g.finishT||g.t)-3;const ord=['1st','2nd','3rd','4th'][g.pos-1];
   $('#resTitle').textContent=ord+' place';$('#resTitle').className=g.pos===1?'acc':'';$('#resSub').textContent=`${CARS[state.carIdx].name} · ${g.laps} laps of ${track.def.name}`;
   $('#resGrid').className='results';$('#resGrid').innerHTML=`<div><span class="label">Race time</span><b>${fmtT(total)}</b></div><div><span class="label">Best lap</span><b class="acc">${fmtT(Math.min(...g.lapTimes))}</b></div>${g.lapTimes.map((t,i)=>`<div><span class="label">Lap ${i+1}</span><b>${fmtT(t)}</b></div>`).join('')}<div><span class="label">Top speed</span><b>${Math.round(g.top)} mph</b></div>${state.damage?`<div><span class="label">Damage</span><b class="warn">${Math.round(player.veh.dmgTotal)}%</b></div>`:''}<div><span class="label">Nitrous left</span><b>${Math.round(player.veh.nos)}%</b></div>`+payRow(payTrack(g));
   $('#results').hidden=false;careerEvent({mode:'track',track:track.def.id,pos:g.pos,won:g.pos===1,clean:!g.everScraped,rivals:state.rivals||'mixed',top:g.top,carCost:CARS[state.carIdx].cost||0});}
@@ -19373,7 +19376,7 @@ function drawMap(){if(!track)return;const c=mapCtx,W=340;c.clearRect(0,0,W,W);co
    shader and waits for it before asking for the next. Here the frame is first drawn dry: the shaders it wants are written down and
    nothing is compiled or drawn. They are then all handed over at once, so the driver builds them side by side while
    the page stays alive, and the real frame finds them ready. ---- */
-const WARM={busy:false,seen:new Set()};
+const WARM={busy:false,all:false,seen:new Set()};
 function warmList(draw){const gl=renderer.getContext(),pr=renderer.properties,L=[],src=new Map(),at=new Map(),used=new Set(),own=[],put=(k,f)=>{own.push(k);gl[k]=f;},no=()=>{};
   const known=new Set(renderer.info.programs),get=pr.get,isNew=new Set();pr.get=o=>{used.add(o);return get(o);};
   const gp=gl.getProgramParameter,use=gl.useProgram;
@@ -19387,6 +19390,9 @@ function warmList(draw){const gl=renderer.getContext(),pr=renderer.properties,L=
   try{draw();}finally{own.forEach(k=>delete gl[k]);pr.get=get;
     const P=renderer.info.programs,bad=new Set(P.filter(p=>!known.has(p)));for(let i=P.length;i--;)if(bad.has(P[i]))P.splice(i,1);
     used.forEach(o=>{const m=get(o);if(m.programs&&[...m.programs.values()].some(p=>bad.has(p)))pr.remove(o);});
+    /* the dry frames filled three's record of each uniform without sending anything: forget it, so the next real frame sends every
+       value. Until v201 shaders kept from an earlier scene held its values: every later circuit had the first one's sky */
+    const forget=c=>c.seq.forEach(u=>{if(u.seq)forget(u);else u.cache=[];});P.forEach(p=>forget(p.getUniforms()));
     isNew.forEach(p=>gl.deleteProgram(p));gl.useProgram(null);renderer.state.reset();renderer.setRenderTarget(null);}
   return L;}
 const warmKey=o=>o.v+'\u0000'+o.f+'\u0000'+o.b;
@@ -19396,17 +19402,29 @@ async function warmBuild(L){const gl=renderer.getContext(),done=[];if(!gl.getExt
   return ()=>done.forEach(d=>{gl.deleteShader(d[1]);gl.deleteShader(d[2]);gl.deleteProgram(d[0]);});}
 /* The race waits behind the loading screen until its shaders are ready, so the countdown never starts on a frozen page.
    Once they are known (a second race, or a computer that has them stored) this takes a few frames. */
-function warmDraw(){updateRace(.001);if(state.post&&composer)composer.render();else renderer.render(scene,camera);}
+/* v202: it only saw what the camera saw, so a rival's far side, the nitrous flames and the speed streaks were built mid-race, 50 to
+   110 ms each. While WARM.all is set, nothing is culled and those are shown. */
+function warmDraw(){const cut=[],shown=[],show=o=>{if(o&&!o.visible){o.visible=true;shown.push(o);}};
+  if(WARM.all)scene.traverse(o=>{if(o.frustumCulled){o.frustumCulled=false;cut.push(o);}});
+  try{updateRace(.001);if(WARM.all){show(streaks);[player.mesh,...ai.map(a=>a.mesh)].forEach(m=>m&&show(m.userData.flames));}
+    if(state.post&&composer)composer.render();else renderer.render(scene,camera);}
+  finally{cut.forEach(o=>o.frustumCulled=true);shown.forEach(o=>o.visible=false);}}
 const warmAt=()=>player.mesh?player.mesh.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0,1.6,0)):camera.position.clone();
-async function warmRace(){const g=game;if(WARM.busy||!g)return;WARM.busy=true;const box=$('#loading'),msg=$('#loadMsg'),was=msg.textContent,free=[],nap=t=>new Promise(r=>setTimeout(r,t));
-  try{for(let k=0;k<5&&game===g;k++){const L=warmList(()=>{for(let i=0;i<4;i++)warmDraw();if(cineOn())hdCapture(warmAt());warmDraw();}).filter(o=>!WARM.seen.has(warmKey(o)));if(!L.length)break;
-      if(box.hidden){msg.textContent='Preparing the track';box.hidden=false;await nap(30);}
+async function warmScene(alive,draw,at,text,quick=5){if(WARM.busy)return;WARM.busy=true;const box=$('#loading'),msg=$('#loadMsg'),was=msg.textContent,free=[],nap=t=>new Promise(r=>setTimeout(r,t));
+  try{for(let k=0;k<5&&alive();k++){WARM.all=true;const L=warmList(()=>{for(let i=0;i<4;i++)draw();if(cineOn())hdCapture(at());draw();}).filter(o=>!WARM.seen.has(warmKey(o)));if(!L.length)break;
+      if(box.hidden){msg.textContent=text;box.hidden=false;await nap(30);}
       free.push(await warmBuild(L));}
-    if(cineOn()&&game===g){hdCapture(warmAt());HDE.wait=0;}   // the surroundings, photographed for the reflections with other shaders, used to follow .25 s into the race
-    /* then real frames, until five in a row are quick: the driver finishes some of its work only at the first draw */
-    const gl=renderer.getContext(),px=new Uint8Array(4);for(let i=0,ok=0;i<60&&ok<5&&game===g&&!box.hidden;i++){const t=performance.now();warmDraw();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);ok=performance.now()-t<250?ok+1:0;await nap(10);}
+    if(cineOn()&&alive()){hdCapture(at());HDE.wait=0;}   // the surroundings, photographed for the reflections with other shaders, used to follow .25 s into the race
+    /* then real frames, until a few in a row are quick: the driver finishes some of its work only at the first draw */
+    const gl=renderer.getContext(),px=new Uint8Array(4);for(let i=0,ok=0;i<60&&ok<quick&&alive()&&!box.hidden;i++){const t=performance.now();WARM.all=i===0;draw();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);ok=performance.now()-t<250?ok+1:0;await nap(10);}
   }catch(e){console.error('warm-up',e);}
-  finally{free.forEach(f=>f());box.hidden=true;msg.textContent=was;WARM.busy=false;last=performance.now();}}
+  finally{WARM.all=false;free.forEach(f=>f());box.hidden=true;msg.textContent=was;WARM.busy=false;last=performance.now();}}
+function warmRace(){const g=game;if(g)return warmScene(()=>game===g,warmDraw,warmAt,'Preparing the track');}
+/* The first garage had the same trouble (v201): 76 shaders one by one, 37 s on a frozen page the first time a computer ran the game.
+   Keys wait until it is open, as clicks do under the loading screen. */
+function warmGarageDraw(){garageView(.001);if(garageTick)garageTick(.001);sky.material.uniforms.lin.value=(state.post&&composer)?1:0;sky.position.copy(camera.position);if(state.post&&composer)composer.render();else renderer.render(scene,camera);}
+async function warmGarage(){const hold=e=>{e.stopPropagation();e.preventDefault();};addEventListener('keydown',hold,true);
+  try{hdFloorSetup();await warmScene(()=>state.screen==='garage',warmGarageDraw,()=>new THREE.Vector3(0,1.3,0),'Preparing the garage',2);}finally{removeEventListener('keydown',hold,true);}}
 {const sr=startRace;startRace=function(){const g=game,r=sr.apply(this,arguments);if(state.screen==='race'&&game&&game!==g)warmRace();return r;};}
 function frame(now){requestAnimationFrame(frame);if(WARM.busy){last=now;return;}driveResolution(now-last);let dt=Math.min(0.05,(now-last)/1000);last=now;
   if(state.screen!=='race')streaks.visible=false;
@@ -19436,7 +19454,7 @@ drs.on=store.get('drs',true);applyGfx(store.get('gfx','high'));
 initAccount();
 (()=>{const h=$('#viewHint'),k='sgpui:dragHint';let seen=false;try{seen=localStorage.getItem(k)==='1';}catch(e){}if(seen)h.hidden=true;
   $('#stage').addEventListener('pointerdown',()=>{if(h.hidden)return;h.hidden=true;try{localStorage.setItem(k,'1');}catch(e){}},{passive:true});})();   // the drag hint, until the first drag
-loadModels().then(()=>{window.sgpOpen=true;refreshMoney();renderCarList();selectCar(Math.max(0,CARS.findIndex(c=>c.id===(econ.cars['civic-type-r']?'civic-type-r':'m3-e30'))));$('#loading').hidden=true;collectIncome();refreshCareerBadge();requestAnimationFrame(frame);renderSaveState();tplStipends();});
+loadModels().then(()=>{window.sgpOpen=true;refreshMoney();renderCarList();selectCar(Math.max(0,CARS.findIndex(c=>c.id===(econ.cars['civic-type-r']?'civic-type-r':'m3-e30'))));$('#loading').hidden=true;collectIncome();refreshCareerBadge();requestAnimationFrame(frame);renderSaveState();tplStipends();warmGarage();});
 </script>
 
 </body></html>

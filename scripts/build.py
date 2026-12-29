@@ -311,6 +311,50 @@ s=re.sub(r'letter-spacing:\.\d+em','letter-spacing:0',s)
 for old,new in [("g.fillStyle='#ff6a13';g.fill();g.strokeStyle='#fff'","g.fillStyle=UI.liv;g.fill();g.strokeStyle='#fff'"),("Use the save file below instead","Use the save file instead")]:
     assert s.count(old)==1,old[:60]
     s=s.replace(old,new)
+# v201, startup: the garage's shaders are built together behind the loading screen (warmGarage, src/warm.js)
+for old,new in [("requestAnimationFrame(frame);renderSaveState();tplStipends();});","requestAnimationFrame(frame);renderSaveState();tplStipends();warmGarage();});"),
+    ("if(state.screen==='garage'&&$('#loading').hidden){renderCarList();selectCar(state.carIdx);","if(state.screen==='garage'&&($('#loading').hidden||WARM.busy)){renderCarList();selectCar(state.carIdx);"),
+    # races: a rival brakes for a slower car in its path from as far off as its brakes need (it looked 90 m ahead at most, and planned a
+    # stop its brakes could not make), and does not move across into a car beside it
+    ("const range=clamp((this.v-o.v)*1.8+14,16,90);if(o.gap<1||o.gap>range)return;",
+     "const ov=Math.max(0,o.v),B=.8*aiBrake(c,this.v,this.f),range=o.range=Math.max(clamp((this.v-o.v)*1.8+14,16,90),Math.min(180,(this.v*this.v-ov*ov)/(2*B)+14));if(o.gap<1||o.gap>range)return;"),
+    ("const myLat=L.off[o.idx]+this.avo;if(Math.abs(o.lat-myLat)>2.7||o.gap>best)return;",
+     "const myLat=L.off[o.idx]+this.avo;if(Math.abs(o.lat-myLat)<2.4)capV=Math.min(capV,Math.sqrt(ov*ov+2*B*Math.max(0,o.gap-6.5)));if(Math.abs(o.lat-myLat)>2.7||o.gap>best)return;"),
+    ("this.avo+=clamp(want-this.avo,-6.5*dt,6.5*dt);",
+     """{const a0=this.avo,a1=a0+clamp(want-a0,-6.5*dt,6.5*dt);this.avo=a1;
+      cars.forEach(o=>{if(o.gap<-5.5||o.gap>o.range)return;const by=o.gap<6,b=by?line:L.off[o.idx],p0=by?this.lane:b+a0,d0=Math.abs(o.lat-p0),d1=Math.abs(o.lat-b-a1);
+        if(d1<2.4&&d1<d0&&(d0>=2.3||Math.abs(o.gap)<3))this.avo=clamp(p0,-AI_EDGE-1,AI_EDGE+1)-b;});}"""),
+    # a wreck gives back the medals and gold bulls won in that race, as leaving early does (v173): their money is lost, so they can be won again
+    ("function showWreck(){const g=game,v=player.veh,d=v.dmg;","function showWreck(){forfeitRace();const g=game,v=player.veh,d=v.dmg;"),
+    # the race time ran on for the 2.5 s between the line and the results screen
+    ("g.resultShown=true;state.screen='results';const total=g.t-3;","g.resultShown=true;state.screen='results';const total=(g.finishT||g.t)-3;"),
+    # walls: each side's adverts run the way the road sees them (one side read backwards)
+    ("const n=pts.length,pos=[],uv=[],idx=[];let d=0;\n","const n=pts.length,pos=[],uv=[],idx=[],t0=pts[1].clone().sub(pts[0]),f=offset*(t0.x*rights[0].z-t0.z*rights[0].x)>0?-1:1;let d=0;\n"),
+    ("uv.push(d/64,0,d/64,1)","uv.push(f*d/64,0,f*d/64,1)"),
+    # keys typed in a text box, or with a panel open, stay out of the garage behind it (Enter twice under the save panel bought a car)
+    ("if(e.target&&e.target.tagName==='INPUT'){if(e.code==='Escape')e.target.blur();return;}",
+     "if(e.target&&/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)){if(e.code==='Escape')e.target.blur();return;}"),
+    ("!['#raceMenu','#settings','#shop','#career','#licensing'].some(","!['#raceMenu','#settings','#savePanel','#shop','#career','#licensing'].some("),
+    ("if(decPlacing){cancelPlace();}else if(!$('#career').hidden)","if(decPlacing){cancelPlace();}else if(!$('#savePanel').hidden){$('#saveClose').onclick();}else if(!$('#career').hidden)"),
+    ("if(e.code==='Enter'){if($('#raceMenu').hidden)openRaceMenu();else startRace();}",
+     "if(e.code==='Enter'&&!document.querySelector('.dialog:not([hidden]):not(#raceMenu)')){if($('#raceMenu').hidden)openRaceMenu();else startRace();}")]:
+    assert s.count(old)==1,(s.count(old),old[:60])
+    s=s.replace(old,new)
+# v202, frame pacing. Auto resolution took 7 s of slow frames to settle at the start of a race: it waited for 30 of them and then cut 14%.
+# Now it decides after half a second and cuts by as much as the frames are over; the slowest frame is left out, so one hitch costs no sharpness.
+for old,new in [("const drs={scale:1,acc:0,n:0,","const drs={scale:1,acc:0,n:0,worst:0,"),
+    ("drs.acc+=rawMs;drs.n++;if(drs.n<30)return;","drs.acc+=rawMs;drs.n++;drs.worst=Math.max(drs.worst,rawMs);if(drs.n<30&&(drs.n<6||drs.acc-drs.worst<500))return;"),
+    ("const avg=drs.acc/drs.n;drs.acc=0;drs.n=0;","const avg=(drs.acc-drs.worst)/(drs.n-1);drs.acc=drs.n=drs.worst=0;"),
+    ("next=Math.max(floor,drs.scale*0.86);","next=Math.max(floor,drs.scale*clamp(Math.sqrt(16.7/avg),.6,.86));"),
+    # rivals stay on the road while they pass: the offset from the racing line used to carry them past its edge, and the side check then put
+    # them back in one step, into the car beside them. They also hold the pass until they are clear, not for a fixed 1.2 s
+    ("const myLat=L.off[o.idx]+this.avo;if(","const myLat=clamp(L.off[o.idx]+this.avo,-AI_EDGE-1,AI_EDGE+1);if("),
+    ("a1=a0+clamp(want-a0,-6.5*dt,6.5*dt);this.avo=a1;","a1=clamp(line+a0+clamp(want-a0,-6.5*dt,6.5*dt),-AI_EDGE-1,AI_EDGE+1)-line;this.avo=a1;"),
+    ("p0=by?this.lane:b+a0,d0=Math.abs(o.lat-p0),d1=Math.abs(o.lat-b-a1);","E=AI_EDGE+1,p0=by?this.lane:clamp(b+a0,-E,E),d0=Math.abs(o.lat-p0),d1=Math.abs(o.lat-clamp(b+a1,-E,E));"),
+    ("const want=this.passT>0?this.passTo:0;","const back=o=>o.gap>-7&&(o.gap<2||o.gap<Math.max(14,(this.v-o.v)*1.8+6)&&this.v>o.v-1)&&Math.abs(o.lat-(o.gap<6?line:L.off[o.idx]))<2.7;\n    const want=this.passT>0?this.passTo:this.avo&&cars.some(back)?this.avo:0;"),
+    ("#loading .version{font-family:var(--body);font-size:11px;font-weight:500;letter-spacing:0;color:var(--muted);opacity:.82}","#loading .version{font-family:var(--body);font-size:16px;font-weight:600;letter-spacing:0;color:var(--text,#f2f2f0)}")]:
+    assert s.count(old)==1,(s.count(old),old[:60])
+    s=s.replace(old,new)
 assert s.count('__SGP_VERSION__')==1
 s=s.replace('__SGP_VERSION__',version_tag)
 (root/'santagata-gp.html').write_text(s)
