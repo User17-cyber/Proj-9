@@ -10,6 +10,19 @@ fix='raceBonuses(g,v,dt);'
 old='r.catchUp=(mine-(r.lap*n+r.idx))*track.ds>90;});g.pos=pos;'+fix
 assert s.count(old)==1
 s=s.replace(old,'r.catchUp=(mine-(r.lap*n+r.idx))*track.ds>90;});if(!g.done)g.pos=pos;'+fix)
+# tyre stacks: thousands of tyres, each drawn into every shadow map, so they carry fewer faces
+# the road's painted stones, now faint: the scanned asphalt brings real ones
+for a,b in [("*38|0},.5)`;\n      else if(r<0.15)","*38|0},.12)`;\n      else if(r<0.15)"),("${108+Math.random()*48|0},.55)`","${108+Math.random()*48|0},.13)`"),("${54+Math.random()*38|0},.5)`","${54+Math.random()*38|0},.13)`"),("`rgba(${v},${v},${v},.55)`;g.fillRect(x,y,sz*size/512*1.5","`rgba(${v},${v},${v},.12)`;g.fillRect(x,y,sz*size/512*1.5")]:
+    assert s.count(a)==1,a;s=s.replace(a,b)
+old='new THREE.TorusGeometry(.31,.13,6,12)'
+assert s.count(old)==1
+s=s.replace(old,'new THREE.TorusGeometry(.31,.13,5,9)')
+# old props at the houses that a photoscan stands in for (rx_scan.js)
+for a,b in [("[[6.6,2.6,0x1e4f8a],[5.9,3.3,0xd8781e]].forEach(([x,z,c])=>gCyl(.32,.32,.9,M({color:c,roughness:.5,metalness:.5}),x,.45,z));","[[6.6,2.6,0x1e4f8a],[5.9,3.3,0xd8781e]].forEach(([x,z,c],i)=>rxStead([gCyl(.32,.32,.9,M({color:c,roughness:.5,metalness:.5}),x,.45,z)],i?'barrel_01':'barrel_03',{x,z,ry:2-i}));"),
+  ("t.position.set(-6.5,.16+i*.3,3.2);world.add(t);}","t.position.set(-6.5,.16+i*.3,3.2);world.add(t);rxStead([t],'old_tyre',{x:-6.5,y:i*.215,z:3.2,ry:i,s:1.15});}"),
+  ("[[0,0],[.3,.25]].forEach(([a,b],i)=>gBox(.55,.45,.55,M({color:0xa88a5a,roughness:.9}),6.05+a,.38+i*.45,5.1+b));","[[0,0],[.3,.25]].forEach(([a,b],i)=>rxStead([gBox(.55,.45,.55,M({color:0xa88a5a,roughness:.9}),6.05+a,.38+i*.45,5.1+b)],'cardboard_box_01',{x:5.93+i*.55,y:.155,z:5.05+b,ry:i*.35}));"),
+  ("r.rotation.x=PI/2;r.position.y=y;g.add(r);});};\n  for(let k=0;k<7;k++){const z=-7.8+k*.95;barrel(","r.rotation.x=PI/2;r.position.y=y;g.add(r);});rxStead(g.children.slice(),'wine_barrel_01',{y:-.52,s:1.19,ry:x*9+z*7},g);};\n  for(let k=0;k<7;k++){const z=-7.8+k*.95;barrel(")]:
+    assert s.count(a)==1,(s.count(a),a[:60]);s=s.replace(a,b)
 # the newer cars: their model files, and their entries after the v128 supercars
 old="gemera:'models/gemera.js'};"
 assert s.count(old)==1
@@ -254,7 +267,7 @@ assert s.count(old)==1
 s=s.replace(old,"loadModels().then(()=>{window.sgpOpen=true;refreshMoney();")
 mark='Object.keys(INT_PLANS).forEach(b=>intRegister(b,INT_PLANS[b]));\n'
 assert s.count(mark)==1
-mods=''.join((root/'src'/f).read_text().rstrip('\n')+'\n' for f in ['estates.js','azur.js','azur_rear.js','azur_luxe.js','carport_plus.js','hangar.js','contracts.js','int_themes.js','estates_tail.js','rocket.js','slots.js','rivals.js','variants.js','autoreg_scenes.js','autoreg_fx.js','autoreg.js','metro.js','open_core.js','open_props.js','open_tracks.js','fr_play.js','hd_cars.js','hd_env.js','hd_post.js','hd_world.js','car_lights.js','zfix.js','ext_more.js','props_ui.js'])
+mods=''.join((root/'src'/f).read_text().rstrip('\n')+'\n' for f in ['estates.js','azur.js','azur_rear.js','azur_luxe.js','carport_plus.js','hangar.js','contracts.js','int_themes.js','estates_tail.js','rocket.js','slots.js','rivals.js','variants.js','autoreg_scenes.js','autoreg_fx.js','autoreg.js','metro.js','open_core.js','open_props.js','open_tracks.js','fr_play.js','hd_cars.js','hd_env.js','hd_post.js','hd_world.js','car_lights.js','zfix.js','ext_more.js','props_ui.js','instancing.js','rx_light.js','rx_surface.js','rx_paint.js','rx_scan.js'])
 s=s.replace(mark,mark+mods+"TRACKS.forEach(t=>{if(!t.km)try{t.km=trackGeom(t).len/1000;}catch(e){}});renderTracks();\n")
 (root/'santagata-gp.html').write_text(s)
 print(len(s))

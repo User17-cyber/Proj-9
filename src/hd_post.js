@@ -23,9 +23,11 @@ UltraShader.fragmentShader=UltraShader.fragmentShader
      float l=dot(c,vec3(0.2126,0.7152,0.0722));c=mix(vec3(l),c,1.07);
      c*=mix(vec3(0.96,0.98,1.04),vec3(1.04,1.01,0.96),smoothstep(0.05,0.6,l));
      vec3 cc=clamp(c,0.0,1.0);c=cc*cc*(3.0-2.0*cc)*0.18+c*0.82;
-     vec2 e=(vUv-0.5);float ca=dot(e,e)*0.006;c.r=mix(c.r,texture2D(tDiffuse,vUv-e*ca*4.0).r*(c.r/max(src.r,1e-4)),0.5);
+     vec2 e=(vUv-0.5);float ca=dot(e,e)*0.006;c.r=mix(c.r,texture2D(tDiffuse,vUv-e*ca*4.0).r*min(c.r/max(src.r,0.01),2.0),0.5);
      c+=(hdRand(gl_FragCoord.xy+fract(hdTime)*91.0)-0.5)*0.012;}
    vec2 vv=(vUv-0.5)*vec2(aspect,1.0);c*=1.0-vig`);
+/* glare and shafts lighten the picture up to white, never past it: only what was already brighter blooms */
+UltraShader.fragmentShader=UltraShader.fragmentShader.replace('gl_FragColor=vec4(c,src.a);','gl_FragColor=vec4(min(c,max(src.rgb,vec3(1.0))),src.a);');
 const HDP={t:0,last:performance.now()};
 {const up=ultraPre;ultraPre=function(){up.apply(this,arguments);const p=ULTRA.pass;if(!p||!p.enabled)return;const u=p.mat.uniforms,on=state.gfx==='cinematic';u.cine.value=on?1:0;if(!on)return;
   const now=performance.now(),dt=Math.min(.1,(now-HDP.last)/1000);HDP.last=now;u.hdTime.value=(u.hdTime.value+dt)%1000;

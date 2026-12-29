@@ -42,7 +42,7 @@ function hdEnvTick(dt){if(!cineOn())return;const garage=state.screen==='garage',
   if(!garage&&at.distanceTo(HDE.pos)>800)hdCapture(at);}
 
 /* ---- the live cube: 512 and three faces a frame on Cinematic ---- */
-{const ur=ultraReflect;ultraReflect=function(car,faces){if(cineOn()){ultraCube();if(ULTRA.cube.width!==512)ULTRA.cube.setSize(512,512);faces=Math.max(faces,3);}else if(ULTRA.cube&&ULTRA.cube.width!==256)ULTRA.cube.setSize(256,256);return ur.call(this,car,faces);};}
+{const ur=ultraReflect;ultraReflect=function(car,faces){if(cineOn()){ultraCube();if(ULTRA.cube.width!==512)ULTRA.cube.setSize(512,512);faces=2;}else if(ULTRA.cube&&ULTRA.cube.width!==256)ULTRA.cube.setSize(256,256);return ur.call(this,car,faces);};}
 
 /* ---- glossy garage floors ---- */
 const HDM={on:false,floor:null,h:0,rt:null,vcam:new THREE.PerspectiveCamera(),tm:{value:new THREE.Matrix4()},tex:{value:null},str:{value:.9},

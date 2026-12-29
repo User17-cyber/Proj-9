@@ -66,6 +66,9 @@ open(os.path.join(OUT, 'README.txt'), 'w').write(
     "Settings > Graphics steps down to Ultra / High / Medium / Low on slower machines.\n"
     "A discrete GPU and WebGL2 are recommended for Cinematic.\n")
 
+if '--nozip' in sys.argv:  # quick build for testing; the zip takes most of the time
+    print(OUT, n, 'gfx defaults, no zip')
+    sys.exit()
 zp = os.path.join(ROOT, 'dist', NAME + '.zip')
 with zipfile.ZipFile(zp, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:
     for base, _, fs in os.walk(OUT):

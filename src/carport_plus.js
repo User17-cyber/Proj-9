@@ -61,8 +61,8 @@ function cpPlus(){const M=o=>new THREE.MeshStandardMaterial(o);let seed=71;const
     g.strokeStyle='#f0e050';g.beginPath();g.arc(200,46,22,0,7);g.stroke();for(let a=0;a<8;a++){g.beginPath();g.moveTo(200+Math.cos(a*.785)*30,46+Math.sin(a*.785)*30);g.lineTo(200+Math.cos(a*.785)*42,46+Math.sin(a*.785)*42);g.stroke();}},1,1);
   const ch=new THREE.Mesh(new THREE.PlaneGeometry(2.4,2.4),M({map:chalk,transparent:true,opacity:.8,roughness:1,depthWrite:false}));ch.rotation.x=-Math.PI/2;ch.rotation.z=.1;ch.position.set(-.6,.009,9.5);world.add(ch);
   // the street: a hydrant, a storm drain in the curb, a streetlight
-  const hyd=M({color:0xd82a1e,roughness:.45,metalness:.2});gCyl(.14,.16,.6,hyd,6.4,.33,17.5,14);gCyl(.17,.17,.08,hyd,6.4,.62,17.5,14);const cap=new THREE.Mesh(new THREE.SphereGeometry(.13,14,8,0,Math.PI*2,0,Math.PI/2),hyd);cap.position.set(6.4,.66,17.5);world.add(cap);
-  [-1,1].forEach(s=>{const n=gCyl(.05,.05,.12,hyd,6.4+s*.18,.4,17.5,10);n.rotation.z=Math.PI/2;});const nf=gCyl(.07,.07,.12,hyd,6.4,.4,17.68,10);nf.rotation.x=Math.PI/2;
+  const hyd0=world.children.length,hyd=M({color:0xd82a1e,roughness:.45,metalness:.2});gCyl(.14,.16,.6,hyd,6.4,.33,17.5,14);gCyl(.17,.17,.08,hyd,6.4,.62,17.5,14);const cap=new THREE.Mesh(new THREE.SphereGeometry(.13,14,8,0,Math.PI*2,0,Math.PI/2),hyd);cap.position.set(6.4,.66,17.5);world.add(cap);
+  [-1,1].forEach(s=>{const n=gCyl(.05,.05,.12,hyd,6.4+s*.18,.4,17.5,10);n.rotation.z=Math.PI/2;});const nf=gCyl(.07,.07,.12,hyd,6.4,.4,17.68,10);nf.rotation.x=Math.PI/2;rxStead(world.children.slice(hyd0),'fire_hydrant',{x:6.4,z:17.5});
   gBox(.9,.02,.5,dark,-5,.012,18.4);for(let i=0;i<6;i++)gBox(.02,.025,.46,M({color:0x101012}),-5.35+i*.14,.014,18.4);gBox(.9,.14,.03,M({color:0x101012}),-5,.08,18.16);
   const pole=M({color:0x4a4e52,metalness:.6,roughness:.45});gCyl(.07,.1,6.2,pole,-7.5,3.1,17.6,10);const arm=gBox(1.4,.06,.06,pole,-6.85,6.1,17.6);
   gBox(.6,.12,.3,pole,-6.2,6.05,17.6);const lens=new THREE.Mesh(new THREE.PlaneGeometry(.5,.22),new THREE.MeshBasicMaterial({color:0xfff2d0}));lens.rotation.x=Math.PI/2;lens.position.set(-6.2,5.985,17.6);world.add(lens);

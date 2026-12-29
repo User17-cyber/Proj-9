@@ -79,17 +79,5 @@ function hdFetch(id){if(HD_STATE[id])return;HD_STATE[id]='loading';
   if(fresh&&MODEL_CACHE[s]&&MODELS[s]&&MODELS[s].data)MODELS[s].data='';   // decoded once and cached: free the base64 text (full-detail models run to 12 MB each)
   return h;};}
 
-/* ---- Cinematic paint: metallic flakes under the clear coat. Each flake is a millimetre cell in the body's own
-   space with its own tilt, so the base coat glitters as the light moves while the clear coat stays a mirror.
-   They fade out once a flake is smaller than a pixel, so distance never turns them into noise. ---- */
-const HD_FLAKE={amt:{value:.32},scale:{value:900}};
-function hdFlakes(m){if(m.userData.flake||!renderer.capabilities.isWebGL2)return m;m.userData.flake=true;
-  m.onBeforeCompile=sh=>{sh.uniforms.hdFlakeAmt=HD_FLAKE.amt;sh.uniforms.hdFlakeScale=HD_FLAKE.scale;
-    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vFlakeP;').replace('#include <begin_vertex>','#include <begin_vertex>\nvFlakeP=position;');
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vFlakeP;uniform float hdFlakeAmt,hdFlakeScale;')
-     .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-      {vec3 q=vFlakeP*hdFlakeScale,cell=floor(q);
-       vec3 r=fract(sin(vec3(dot(cell,vec3(127.1,311.7,74.7)),dot(cell,vec3(269.5,183.3,246.1)),dot(cell,vec3(113.5,271.9,124.6))))*43758.5453)*2.0-1.0;
-       float fw=length(fwidth(q));normal=normalize(normal+r*hdFlakeAmt*(1.0-smoothstep(0.4,1.4,fw)));}`);};
-  m.customProgramCacheKey=()=>'hd-flake';m.needsUpdate=true;return m;}
+/* ---- Cinematic paint: a tighter base coat and clear coat; the flake itself is in rx_paint.js ---- */
 {const mt=mats;mats=function(hex){const pm=mt(hex);if(state.gfx==='cinematic'){pm.roughness=.26;pm.clearcoatRoughness=.015;pm.envMapIntensity=1.2;hdFlakes(pm);}return pm;};}
