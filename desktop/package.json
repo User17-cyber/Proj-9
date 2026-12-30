@@ -1,7 +1,7 @@
 {
   "name": "santagata-gp",
   "productName": "Sant'Agata GP",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "Sant'Agata GP, the desktop edition",
   "main": "main.js",
   "private": true,
