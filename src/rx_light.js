@@ -61,7 +61,13 @@ function rxSunDir(){if(!game||game.mode==='free'||state.screen!=='race'||!rxHi()
 
 /* ---- brightness past white: what the film curve clips is kept, and only that blooms ---- */
 rxCap('tonemapping_fragment','gl_FragColor.rgb = toneMapping( gl_FragColor.rgb );',`vec3 rxHdr=gl_FragColor.rgb*toneMappingExposure;gl_FragColor.rgb=toneMapping(gl_FragColor.rgb);
-  gl_FragColor.rgb+=min(max(rxHdr-3.0,0.0)*0.45,2.5);`);
+
+  #ifdef STANDARD
+   /* lamps glow in full; the sun's glint on paint and wet road only softly */
+   float rxLm=smoothstep(0.3,1.2,max(totalEmissiveRadiance.r,max(totalEmissiveRadiance.g,totalEmissiveRadiance.b)));gl_FragColor.rgb+=min(max(rxHdr-3.0,0.0)*mix(0.12,0.45,rxLm),mix(0.35,2.5,rxLm));
+  #else
+   gl_FragColor.rgb+=min(max(rxHdr-3.0,0.0)*0.45,2.5);
+  #endif`);
 /* the sky keeps its own colours: only the sun's disc runs past white, and gently */
 if(!sky.material.fragmentShader.includes('gl_FragColor=vec4(c,1.0);'))console.warn('sky not fitted');
 sky.material.fragmentShader=sky.material.fragmentShader.replace('gl_FragColor=vec4(c,1.0);','if(lin>0.5)c=min(c,vec3(4.5));else c=clamp(c,0.0,1.0)+min(max(c-1.7,0.0)*0.25,0.5);gl_FragColor=vec4(c,1.0);');sky.material.needsUpdate=true;
@@ -71,7 +77,7 @@ function rxHdrTargets(){if(!composer||RXB.set||!RX.gl2||!renderer.extensions.get
   if(RXB.pass)[RXB.pass.renderTargetBright,...RXB.pass.renderTargetsHorizontal,...RXB.pass.renderTargetsVertical].forEach(hf);}
 
 /* ---- the grade, in the last pass ---- */
-const RXG={lift:{value:new THREE.Vector3()},gam:{value:new THREE.Vector3(1,1,1)},gain:{value:new THREE.Vector3(1,1,1)},sc:{value:new THREE.Vector2(1,1)}};
+const RXG={lift:{value:new THREE.Vector3()},gam:{value:new THREE.Vector3(1,1,1)},gain:{value:new THREE.Vector3(1,1,1)},sc:{value:new THREE.Vector2(1,1)},film:{value:new THREE.Vector2(0,0)},rad:{value:0},shT:{value:new THREE.Vector3(1,1,1)},hiT:{value:new THREE.Vector3(1,1,1)}};   // film, shT, hiT: src/fx_look.js
 /* [lift rgb] [gamma rgb] [gain rgb] saturation contrast */
 const RX_GRADE={
   forest:[[.012,.004,.02],[1,1,.98],[1.05,1,.94],1.1,1.05],alpine:[[0,.008,.024],[1,1.01,1.05],[.97,1,1.05],1.06,1.06],coast:[[.016,.006,.02],[1.02,1,.98],[1.05,1.01,.95],1.12,1.04],
@@ -82,12 +88,13 @@ const RX_GRADE={
   erg:[[.014,.004,0],[1.02,1,.96],[1.05,1,.92],1.08,1.05],frost:[[0,.01,.026],[1,1.01,1.05],[.97,1,1.05],1.05,1.06],savanna:[[.012,.004,0],[1.03,1,.95],[1.05,1,.92],1.1,1.06],
   tropic:[[0,.008,.014],[1,1.01,1.02],[1.02,1.01,.98],1.16,1.05],moor:[[.004,.006,.014],[1,1,1.02],[.98,1,1.02],1.02,1.07],
   garage:[[.004,.004,.008],[1,1,1],[1.02,1,.98],1.05,1.04]};
-function rxGradeInit(){const m=sharpen&&sharpen.material;if(!m||m.userData.rx)return;m.userData.rx=true;Object.assign(m.uniforms,{rxLift:RXG.lift,rxGam:RXG.gam,rxGain:RXG.gain,rxSC:RXG.sc});
-  m.fragmentShader=m.fragmentShader.replace('varying vec2 vUv;','varying vec2 vUv;uniform vec3 rxLift,rxGam,rxGain;uniform vec2 rxSC;')
-   .replace('vec3 toSRGB(vec3 c){c=max(c,0.0);','vec3 toSRGB(vec3 c){c=clamp(c,0.0,1.0);')
+function rxGradeInit(){const m=sharpen&&sharpen.material;if(!m||m.userData.rx)return;m.userData.rx=true;Object.assign(m.uniforms,{rxLift:RXG.lift,rxGam:RXG.gam,rxGain:RXG.gain,rxSC:RXG.sc,fxFilm:RXG.film,fxRad:RXG.rad,fxShT:RXG.shT,fxHiT:RXG.hiT});
+  m.fragmentShader=m.fragmentShader.replace('varying vec2 vUv;','varying vec2 vUv;uniform vec3 rxLift,rxGam,rxGain,fxShT,fxHiT;uniform vec2 rxSC,fxFilm;uniform float fxRad;')
+   .replace('vec3 toSRGB(vec3 c){c=max(c,0.0);','vec3 toSRGB(vec3 c){c=max(c,0.0);c=mix(min(c,1.0),min(c,vec3(0.7))+0.3*(1.0-exp(-max(c-0.7,0.0)/0.4)),fxFilm.x);')
    .replace(/gl_FragColor=vec4\(clamp\((.*?),0\.0,1\.0\),c0\.a\);/,`c=clamp($1,0.0,1.0);
+    if(fxRad>0.001){vec2 fd=vUv-vec2(0.5,0.56);float fk=fxRad*smoothstep(0.2,0.62,length(fd*vec2(1.15,1.0)))*max(smoothstep(0.24,0.38,abs(fd.x)),step(0.0,fd.y));if(fk>0.001){vec3 fs=c;float fj=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))));for(int i=0;i<6;i++)fs+=tap(-fd*fk*4.0*(float(i)+fj)/6.0);c=fs/7.0;}}
     c=pow(clamp(c*rxGain+rxLift*(1.0-c),0.0,1.0),1.0/rxGam);float l=dot(c,vec3(0.2126,0.7152,0.0722));c=mix(vec3(l),c,rxSC.x);
-    c=(c-0.5)*rxSC.y+0.5;gl_FragColor=vec4(clamp(c,0.0,1.0),c0.a);`);
+    c=(c-0.5)*rxSC.y+0.5;c*=mix(fxShT,fxHiT,smoothstep(0.08,0.75,l));vec2 vq=vUv-0.5;c*=1.0-fxFilm.y*smoothstep(0.12,0.62,dot(vq,vq)*1.4);gl_FragColor=vec4(clamp(c,0.0,1.0),c0.a);`);
   if(!/rxGain\+/.test(m.fragmentShader))console.warn('grade not fitted');m.needsUpdate=true;}
 const rxV=new THREE.Vector3();
 function rxGrade(k){const G=RX_GRADE[state.screen==='garage'?'garage':currentTheme]||RX_GRADE.garage,wx=typeof hdWx!=='undefined'&&hdWx.kind!=='clear'&&state.screen!=='garage';   // rain and fog pull the colour back

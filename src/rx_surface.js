@@ -71,6 +71,11 @@ const RX_TRI=`vec3 rxAN=abs(normalize(vRxN+1e-5));vec2 rxU=rxAN.y>max(rxAN.x,rxA
   #ifdef RX_GROUND
    vec2 rxU2=mat2(0.8,0.6,-0.6,0.8)*rxU*0.27;vec4 a2=textureGrad(rxA,rxU2,rxGx*0.27,rxGy*0.27);vec3 b2=textureGrad(rxB,rxU2,rxGx*0.27,rxGy*0.27).rgb*2.0;rxTA=mix(rxTA,a2,0.45);rxTB=mix(rxTB,b2,0.5);
   #endif
+  #ifdef RX_BIG
+   /* hills: the same scan again at some 20 and 90 m, or its repeats show from the road */
+   vec2 rxU3=mat2(0.6,0.8,-0.8,0.6)*rxU;vec4 a3=textureGrad(rxA,rxU3*0.16,rxGx*0.16,rxGy*0.16),a4=textureGrad(rxA,rxU3.yx*0.037,rxGx*0.037,rxGy*0.037);vec3 b3=textureGrad(rxB,rxU3*0.16,rxGx*0.16,rxGy*0.16).rgb*2.0,b4=textureGrad(rxB,rxU3.yx*0.037,rxGx*0.037,rxGy*0.037).rgb*2.0;
+   float rxNear=1.0-smoothstep(20.0,160.0,distance(cameraPosition,vRxW));rxTA=mix(mix(a3,a4,0.55),rxTA,0.12+0.5*rxNear);rxTB=mix(b3*b4,rxTB,0.12+0.5*rxNear);
+  #endif
   vec2 rxT=rxTA.xy*2.0-1.0;rxDN=rxAN.y>max(rxAN.x,rxAN.z)?vec3(rxT.x,0.0,rxT.y):rxAN.x>rxAN.z?vec3(0.0,rxT.y,rxT.x):vec3(rxT.x,rxT.y,0.0);`;
 const RX_MIR=`{vec4 mc=rxMirM*vec4(vRxW,1.0);vec2 muv=mc.xy/mc.w+(viewMatrix*vec4(0.0,1.0,0.0,0.0)).xy*0.0+(inverseTransformDirection(normal,viewMatrix).xz)*rxMirRip;float rr=clamp(roughnessFactor,0.0,1.0);
    vec3 mr=textureLod(rxMirT,clamp(muv,0.002,0.998),rr*5.5).rgb;mr*=0.8+0.55*min(1.0,dot(mr,vec3(0.3333)));float fr=0.03+0.97*pow(1.0-clamp(dot(normal,geometry.viewDir),0.0,1.0),5.0);
@@ -79,7 +84,7 @@ RXM.hU={value:0};
 function rxPatch(m,kind,o){if(RXS.done.has(m)||!RX.gl2)return m;RXS.done.add(m);o=o||{};if(o.mir)RXS.mm.add(m);const S=rxSet(kind),prev=m.onBeforeCompile,has=prev!==THREE.Material.prototype.onBeforeCompile,pk=m.customProgramCacheKey.toString()!==THREE.Material.prototype.customProgramCacheKey.toString()?m.customProgramCacheKey.bind(m):null,str={value:o.str==null?1:o.str},col=o.col==null?1:o.col,mir=o.mir,rip={value:mir==='water'?.05:.02};
   m.onBeforeCompile=(sh,r)=>{if(has)prev.call(m,sh,r);Object.assign(sh.uniforms,{rxA:S.a,rxB:S.b,rxM:S.m,rxD:S.d,rxQ:RX.q,rxStr:str,rxSunW:RX.sunW});
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vRxW,vRxN;').replace('#include <project_vertex>','#include <project_vertex>\n'+RX_VS);
-    let f=sh.fragmentShader.replace('#include <common>','#include <common>\n'+(o.ground?'#define RX_GROUND\n':'')+RX_FS+(mir?'\nuniform sampler2D rxMirT;uniform mat4 rxMirM;uniform float rxMirS,rxMirRip,rxMirH;':''));
+    let f=sh.fragmentShader.replace('#include <common>','#include <common>\n'+(o.ground?'#define RX_GROUND\n':'')+(o.big?'#define RX_BIG\n':'')+RX_FS+(mir?'\nuniform sampler2D rxMirT;uniform mat4 rxMirM;uniform float rxMirS,rxMirRip,rxMirH;':''));
     const map=o.road?THREE.ShaderChunk.map_fragment.replace('texture2D( map, vUv )','textureGrad(map,rxUv,rxMx,rxMy)'):'#include <map_fragment>';
     /* how far the painted map must slide for the same shift on the ground */
     const slide=o.road?`vec2 rxUv=vUv,rxMx=dFdx(vUv),rxMy=dFdy(vUv);{vec2 wx=rxGx/rxM,wy=rxGy/rxM;float dt=wx.x*wy.y-wx.y*wy.x;if(abs(dt)>1e-9){vec2 o=rxOff/rxM;vec2 ab=vec2(o.x*wy.y-o.y*wy.x,wx.x*o.y-wx.y*o.x)/dt;rxUv+=rxMx*ab.x+rxMy*ab.y;}}\n`:'';
@@ -89,7 +94,7 @@ function rxPatch(m,kind,o){if(RXS.done.has(m)||!RX.gl2)return m;RXS.done.add(m);
     if(mir){Object.assign(sh.uniforms,{rxMirT:RXM.tex,rxMirM:RXM.mat,rxMirS:RXM[mir],rxMirRip:rip,rxMirH:RXM.hU});
       f=f.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );','if(rxMirS>0.01)'+RX_MIR+'\ngl_FragColor = vec4( outgoingLight, diffuseColor.a );');}
     sh.fragmentShader=f;};
-  const tag='|rx'+(o.road?'r':o.pom?'p':'t')+(o.ground?'g':'')+(mir||'')+col.toFixed(2);m.customProgramCacheKey=()=>(pk?pk():has?'u'+m.uuid:'')+tag;m.needsUpdate=true;return m;}
+  const tag='|rx'+(o.road?'r':o.pom?'p':'t')+(o.ground?'g':'')+(o.big?'b':'')+(mir||'')+col.toFixed(2);m.customProgramCacheKey=()=>(pk?pk():has?'u'+m.uuid:'')+tag;m.needsUpdate=true;return m;}
 
 /* ---- who wears what ---- */
 const RX_GROUNDS=()=>[[grassMat,'grass'],[meadowMat,'grass'],[GROUND.spring,'grass'],[GROUND.leaves,'leaves'],[GROUND.sand,'sand'],[GROUND.redsand,'redsand'],[GROUND.snow,'snow'],[GROUND.regolith,'gravel'],[GROUND.basalt,'burnt'],[GROUND.salt,'crust'],[GROUND.pavement,'asphalt']];
@@ -112,7 +117,7 @@ function rxWorld(root){if(!RX.gl2)return 0;const G=new Map(RX_GROUNDS()),R=rxRoa
     if(m.transparent&&m.map&&o.parent&&o.parent===(OLW&&OLW.grp)&&m.polygonOffset){n++;rxPatch(m,'dirt',{pom:true,str:.9,col:.8});return;}   // the open-country pistes
     if(m===wallMat){n++;rxPatch(m,'concrete',{str:.5,col:.5});return;}if(m===curbMat){n++;rxPatch(m,'concrete',{str:.7,col:.6});return;}
     if(m.transparent||m.map||m.alphaMap||m.normalMap||m.bumpMap||m.metalness>.35||m.roughness<.5||m.emissive.r+m.emissive.g+m.emissive.b>.05)return;
-    const k=rxKind(o,m);if(!k)return;n++;rxPatch(m,k==='plain'?'concrete':k,{str:k==='plain'?.35:k==='concrete'||k==='plaster'?.6:1,col:k==='plain'?.3:k==='foliage'?.7:.85});});return n;}
+    const k=rxKind(o,m);if(!k)return;n++;rxPatch(m,k==='plain'?'concrete':k,{big:!o.isInstancedMesh&&(k==='rock'||k==='snow')&&o.geometry.boundingSphere.radius*Math.max(o.scale.x,o.scale.y,o.scale.z)>45,str:k==='plain'?.35:k==='concrete'||k==='plaster'?.6:1,col:k==='plain'?.3:k==='foliage'?.7:.85});});return n;}
 
 /* ---- the mirror ---- */
 /* grass, tyres and spectators: far too fine to make out in any reflection, and most of its cost */

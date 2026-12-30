@@ -45,7 +45,7 @@ async function warmScene(alive,draw,at,text,quick=5){if(WARM.busy)return;WARM.bu
     const gl=renderer.getContext(),px=new Uint8Array(4);for(let i=0,ok=0;i<60&&ok<quick&&alive()&&!box.hidden;i++){const t=performance.now();WARM.all=i===0;draw();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);ok=performance.now()-t<250?ok+1:0;await nap(10);}
   }catch(e){console.error('warm-up',e);}
   finally{WARM.all=false;free.forEach(f=>f());box.hidden=true;msg.textContent=was;WARM.busy=false;last=performance.now();}}
-function warmRace(){const g=game;if(g)return warmScene(()=>game===g,warmDraw,warmAt,'Preparing the track');}
+function warmRace(){const g=game;if(g)return warmScene(()=>game===g,warmDraw,warmAt,'Preparing the track').then(()=>{if(game===g)return fxSkyWait(g);});}
 /* The first garage had the same trouble (v201): 76 shaders one by one, 37 s on a frozen page the first time a computer ran the game.
    Keys wait until it is open, as clicks do under the loading screen. */
 function warmGarageDraw(){garageView(.001);if(garageTick)garageTick(.001);sky.material.uniforms.lin.value=(state.post&&composer)?1:0;sky.position.copy(camera.position);if(state.post&&composer)composer.render();else renderer.render(scene,camera);}

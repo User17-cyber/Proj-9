@@ -303,8 +303,12 @@ assert s.count(old)==1
 s=s.replace(old,"loadModels().then(()=>{window.sgpOpen=true;refreshMoney();")
 mark='Object.keys(INT_PLANS).forEach(b=>intRegister(b,INT_PLANS[b]));\n'
 assert s.count(mark)==1
-mods=''.join((root/'src'/f).read_text().rstrip('\n')+'\n' for f in ['estates.js','azur.js','azur_rear.js','azur_luxe.js','carport_plus.js','hangar.js','contracts.js','int_themes.js','estates_tail.js','rocket.js','slots.js','rivals.js','variants.js','autoreg_scenes.js','autoreg_fx.js','autoreg.js','metro.js','open_core.js','open_props.js','open_tracks.js','fr_play.js','hd_cars.js','hd_env.js','hd_post.js','hd_world.js','car_lights.js','zfix.js','ext_more.js','props_ui.js','instancing.js','rx_light.js','rx_surface.js','rx_paint.js','rx_scan.js','rx_cars.js','ui_theme.js','ui_garage.js','ui_garage_dom.js','ui_race.js','ui_race_css.js','rh_core.js','rh_scene.js','rh_water.js','rh_green.js','rh_furniture.js','rh_build.js','rh_place.js'])
+mods=''.join((root/'src'/f).read_text().rstrip('\n')+'\n' for f in ['estates.js','azur.js','azur_rear.js','azur_luxe.js','carport_plus.js','hangar.js','contracts.js','int_themes.js','estates_tail.js','rocket.js','slots.js','rivals.js','variants.js','autoreg_scenes.js','autoreg_fx.js','autoreg.js','metro.js','open_core.js','open_props.js','open_tracks.js','fr_play.js','hd_cars.js','hd_env.js','hd_post.js','hd_world.js','car_lights.js','zfix.js','ext_more.js','props_ui.js','instancing.js','rx_light.js','rx_surface.js','rx_paint.js','rx_scan.js','rx_cars.js','ui_theme.js','ui_garage.js','ui_garage_dom.js','ui_race.js','ui_race_css.js','rh_core.js','rh_scene.js','rh_water.js','rh_green.js','rh_furniture.js','rh_build.js','rh_place.js','fx_look.js','fx_sky.js','fx_fog.js','fx_puffs.js','fx_blur.js'])
 s=s.replace(mark,mark+mods+"TRACKS.forEach(t=>{if(!t.km)try{t.km=trackGeom(t).len/1000;}catch(e){}});renderTracks();\n")
+# v203: motion blur can be switched off
+old="    ['Sound',()=>state.muted?'Off':'On',"
+assert s.count(old)==1
+s=s.replace(old,"    ['Motion blur',()=>!FXM.on?'Off':['high','ultra','cinematic'].includes(state.gfx)?'On':'On (High and up)',()=>{FXM.on=!FXM.on;store.set('mblur',FXM.on);fxmTick(0);}],\n"+old)
 # v198: the menus speak in sentence case and upright type, and the accent follows the car's paint (src/ui_*.js)
 s=s.replace('text-transform:uppercase','text-transform:none').replace('font-style:italic','font-style:normal').replace('rgba(255,106,19,','rgba(var(--acc),').replace('#120800','var(--ink)')
 s=re.sub(r'letter-spacing:\.\d+em','letter-spacing:0',s)
